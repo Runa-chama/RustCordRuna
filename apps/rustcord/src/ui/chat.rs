@@ -438,7 +438,7 @@ fn system_text(m: &Message, who: &str) -> Option<String> {
         18 | 46 | FRIEND_REQUEST_ACCEPTED => return None,
         _ => {
             if m.content.is_empty() {
-                crate::i18n::trf("{who} did something RustCord can't display yet.", &[("who", &who)])
+                crate::i18n::trf("{who} did something RustCordRuna can't display yet.", &[("who", &who)])
             } else {
                 return None;
             }
@@ -1009,7 +1009,7 @@ impl RustCord {
         if !channel_kind::is_text(channel.kind) {
             CentralPanel::default().frame(Frame::none().fill(t.page(t.bg_primary))).show_inside(ui, |ui| {
                 ui.centered_and_justified(|ui| {
-                    let what = if channel_kind::is_voice(channel.kind) { crate::i18n::tr("Voice channels aren't supported in RustCord yet.") } else { crate::i18n::tr("This kind of channel isn't supported in RustCord yet.") };
+                    let what = if channel_kind::is_voice(channel.kind) { crate::i18n::tr("Voice channels aren't supported in RustCordRuna yet.") } else { crate::i18n::tr("This kind of channel isn't supported in RustCordRuna yet.") };
                     ui.label(RichText::new(what).size(16.0).color(t.text_muted));
                 });
             });

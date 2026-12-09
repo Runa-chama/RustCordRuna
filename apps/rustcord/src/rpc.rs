@@ -223,7 +223,7 @@ fn command(cmd: &str, payload: &Value, nonce: Value, socket: u64, client_id: &st
             json!({ "cmd": "SET_ACTIVITY", "data": data, "evt": Value::Null, "nonce": nonce })
         }
         "SUBSCRIBE" | "UNSUBSCRIBE" => json!({ "cmd": cmd, "data": { "evt": payload["evt"] }, "evt": Value::Null, "nonce": nonce }),
-        _ => json!({ "cmd": cmd, "evt": "ERROR", "data": { "code": 1000, "message": "RustCord only supports Rich Presence" }, "nonce": nonce }),
+        _ => json!({ "cmd": cmd, "evt": "ERROR", "data": { "code": 1000, "message": "RustCordRuna only supports Rich Presence" }, "nonce": nonce }),
     }
 }
 

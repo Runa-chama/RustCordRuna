@@ -11,7 +11,7 @@ impl Plugin for NoBlockedMessages {
             id: "NoBlockedMessages",
             name: "NoBlockedMessages",
             description: "Hides messages from blocked (and optionally ignored) users completely.",
-            authors: &["RustCord", "p4han"],
+            authors: &["RustCordRuna", "p4han"],
             vencord_equivalent: Some("NoBlockedMessages"),
             default_enabled: false,
         }

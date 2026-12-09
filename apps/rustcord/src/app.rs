@@ -919,9 +919,9 @@ impl RustCord {
     /// keep it: otherwise the next start just asks for a login again (#62).
     fn keep_login(&mut self, id: Id, token: &str) {
         let not_kept: &str = if cfg!(target_os = "linux") {
-            crate::i18n::tr("RustCord couldn't save your login, so you'll have to log in again next time. Turn on your desktop's keyring (KDE Wallet or GNOME Keyring) to keep it.")
+            crate::i18n::tr("RustCordRuna couldn't save your login, so you'll have to log in again next time. Turn on your desktop's keyring (KDE Wallet or GNOME Keyring) to keep it.")
         } else {
-            crate::i18n::tr("RustCord couldn't save your login in the system's credential store, so you'll have to log in again next time.")
+            crate::i18n::tr("RustCordRuna couldn't save your login in the system's credential store, so you'll have to log in again next time.")
         };
         if !self.accounts.add(id, token) && !self.toasts.iter().any(|t| t.text == not_kept) {
             self.toast(not_kept, true);
@@ -1403,7 +1403,7 @@ impl RustCord {
         self.account_gone();
         let text = if fresh {
             log::warn!("login: Discord ended a login that started moments ago");
-            crate::i18n::tr("Discord ended this login moments after it started. Repeated logins can get an account flagged, so don't keep retrying. See issue #153 on RustCord's GitHub.").to_string()
+            crate::i18n::tr("Discord ended this login moments after it started. Repeated logins can get an account flagged, so don't keep retrying. See issue #153 on RustCordRuna's GitHub.").to_string()
         } else {
             match name {
                 Some(n) => crate::i18n::trf("Discord ended {name}'s session. Log in again.", &[("name", &n)]),
@@ -2356,7 +2356,7 @@ impl RustCord {
     /// testing server, "RustCord Testing Branch" or the one
     /// `RUSTCORD_DEV_SERVER` names.
     fn testing_server(&self) -> Option<(Id, Vec<Id>)> {
-        let name = crate::diagnostics::dev_var("RUSTCORD_DEV_SERVER").unwrap_or_else(|_| "RustCord Testing Branch".into());
+        let name = crate::diagnostics::dev_var("RUSTCORD_DEV_SERVER").unwrap_or_else(|_| "RustCordRuna Testing Branch".into());
         self.store.guilds.values().find(|g| g.guild.name == name).map(|g| (g.guild.id, g.channels.clone()))
     }
 

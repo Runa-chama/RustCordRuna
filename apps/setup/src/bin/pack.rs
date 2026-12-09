@@ -8,7 +8,7 @@
 
 #[cfg(not(windows))]
 fn main() {
-    eprintln!("RustCord's installer is for Windows.");
+    eprintln!("RustCordRuna's installer is for Windows.");
 }
 
 #[cfg(windows)]

@@ -745,10 +745,10 @@ pub fn use_theme_fonts(ctx: &egui::Context, asked: &rencord::theme::Fonts) {
         for (found, asked, role) in [(&text, &asked.text, crate::i18n::tr("Font")), (&code, &asked.code, crate::i18n::tr("Code font"))] {
             match found {
                 Found::Family(f) => notes.push(crate::i18n::trf("{role}: {name}", &[("role", &role), ("name", &f.name)])),
-                Found::Missing if asked.len() == 1 => notes.push(crate::i18n::trf("{role}: {name} isn't installed on this PC, so RustCord's is used", &[("role", &role), ("name", &asked[0])])),
-                Found::Missing => notes.push(crate::i18n::trf("{role}: none of {names} is installed on this PC, so RustCord's is used", &[("role", &role), ("names", &asked.join(", "))])),
+                Found::Missing if asked.len() == 1 => notes.push(crate::i18n::trf("{role}: {name} isn't installed on this PC, so RustCordRuna's is used", &[("role", &role), ("name", &asked[0])])),
+                Found::Missing => notes.push(crate::i18n::trf("{role}: none of {names} is installed on this PC, so RustCordRuna's is used", &[("role", &role), ("names", &asked.join(", "))])),
                 Found::Default if asked.is_empty() => {}
-                Found::Default => notes.push(crate::i18n::trf("{role}: RustCord's", &[("role", &role)])),
+                Found::Default => notes.push(crate::i18n::trf("{role}: RustCordRuna's", &[("role", &role)])),
             }
         }
         log::info!("theme: {} ({} ms)", notes.join("; "), started.elapsed().as_millis());

@@ -11,7 +11,7 @@ impl Plugin for MemberCount {
             id: "MemberCount",
             name: "MemberCount",
             description: "Shows how many members a server has, and how many are online, in its tooltip in the server list.",
-            authors: &["RustCord", "p4han"],
+            authors: &["RustCordRuna", "p4han"],
             vencord_equivalent: Some("MemberCount"),
             default_enabled: false,
         }

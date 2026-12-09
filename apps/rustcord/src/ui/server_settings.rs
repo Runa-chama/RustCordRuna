@@ -2488,7 +2488,7 @@ impl RustCord {
         section(ui, t, "UPLOAD REQUIREMENTS");
         for line in [
             "File type: JPEG, PNG, GIF, WEBP",
-            "Recommended file size: 256 KB (RustCord shrinks bigger still images for you)",
+            "Recommended file size: 256 KB (RustCordRuna shrinks bigger still images for you)",
             "Recommended dimensions: 128x128",
             "Naming: Emoji names must be at least 2 characters long and can only contain alphanumeric characters and underscores",
         ] {
@@ -4132,7 +4132,7 @@ pub(super) fn prepare_image(path: &std::path::Path, max_dim: u32, max_bytes: usi
             return Err(trf("Animated GIFs must be under {kb} KB.", &[("kb", &(max_bytes / 1024))]));
         }
     }
-    let img = image::load_from_memory(&bytes).map_err(|e| trf("That file isn't an image RustCord can read ({e}).", &[("e", &e)]))?;
+    let img = image::load_from_memory(&bytes).map_err(|e| trf("That file isn't an image RustCordRuna can read ({e}).", &[("e", &e)]))?;
     let img = if img.width() > max_dim || img.height() > max_dim {
         img.resize(max_dim, max_dim, image::imageops::FilterType::Lanczos3)
     } else {

@@ -175,7 +175,7 @@ impl Plugin for ClearUrls {
             id: "ClearURLs",
             name: "ClearURLs",
             description: "Removes tracking parameters (utm_*, fbclid, si, …) from links in your messages before they're sent.",
-            authors: &["RustCord"],
+            authors: &["RustCordRuna"],
             vencord_equivalent: Some("ClearURLs"),
             default_enabled: true,
         }

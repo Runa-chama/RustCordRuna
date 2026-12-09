@@ -95,7 +95,7 @@ fn user(id: u64) -> Value {
 
 fn profile(user_id: u64, guild: Option<u64>) -> Value {
     let (bio, pronouns, accent) = match user_id {
-        ME => ("Trying out **RustCord** 🦀", "they/them", 0x5865F2),
+        ME => ("Trying out **RustCordRuna** 🦀", "they/them", 0x5865F2),
         FERRIS => ("Rust's unofficial mascot. I like `cargo`, crabs and *memory safety*.", "it/its", 0xE8590C),
         CLIPPY => ("It looks like you're reading my bio. Would you like help with that? 📎", "he/him", 0xFEE75C),
         CORRO => ("unsafe { be_spiky() }", "they/them", 0xEB459E),
@@ -144,7 +144,7 @@ fn member_roles(author: u64, guild: u64) -> Vec<String> {
 /// Starting reactions on some scripted messages.
 fn reactions_for(text: &str) -> Value {
     let r = |emoji: &str, count: u32, me: bool| json!({ "count": count, "me": me, "emoji": { "id": null, "name": emoji } });
-    if text.starts_with("Welcome to **RustCord**") {
+    if text.starts_with("Welcome to **RustCordRuna**") {
         json!([r("🦀", 5, false), r("👍", 2, true)])
     } else if text.starts_with("Markdown works") {
         json!([r("🔥", 3, false)])
@@ -241,7 +241,7 @@ fn message(id: u64, channel: u64, author: u64, content: &str) -> Value {
             "rich" => (String::new(), json!([{
                 "type": "rich", "color": 0x57F287, "url": "https://www.rust-lang.org",
                 "author": { "name": "Ferris the Crab", "url": "https://rustacean.net", "icon_url": cdn(0), "proxy_icon_url": cdn(0) },
-                "title": "Release notes: **RustCord** embeds",
+                "title": "Release notes: **RustCordRuna** embeds",
                 "description": "A description with *markdown*, `code`, a [masked link](https://example.com), a mention <@1001> and a channel <#12>.\n> and a quote\n- a list item",
                 "fields": [
                     { "name": "Inline one", "value": "first of three", "inline": true },
@@ -591,11 +591,11 @@ fn demo_settings() -> discord::settings_proto::UserSettings {
 fn script(channel: u64) -> &'static [(u64, &'static str)] {
     match channel {
         C_GENERAL => &[
-            (FERRIS, "Welcome to **RustCord** 🦀 a native Discord client written in Rust. No Electron, no web runtime."),
+            (FERRIS, "Welcome to **RustCordRuna** 🦀 a native Discord client written in Rust. No Electron, no web runtime."),
             (CLIPPY, "It looks like you're trying to chat. Would you like help with that?"),
-            (CORRO, "**Rencord** is RustCord's built-in mod system, RustCord's own take on Vencord. Open ⚙️ → *Rencord Plugins* to toggle things."),
+            (CORRO, "**Rencord** is RustCordRuna's built-in mod system, RustCordRuna's own take on Vencord. Open ⚙️ → *Rencord Plugins* to toggle things."),
             (FERRIS, "Markdown works: *italics*, __underline__, ~~strike~~, `inline code`, ||spoilers (click me)|| and [masked links](https://www.rust-lang.org)."),
-            (CLIPPY, "```rust\nfn main() {\n    println!(\"Hello from RustCord!\");\n}\n```"),
+            (CLIPPY, "```rust\nfn main() {\n    println!(\"Hello from RustCordRuna!\");\n}\n```"),
             (CORRO, "> quotes render too\n- and so do\n- bullet lists\n-# and subtext"),
             (FERRIS, "Try sending a link like https://example.com/page?id=42&utm_source=newsletter&fbclid=IwAR0abc and **ClearURLs** strips the trackers before it's sent."),
             (CLIPPY, "Keep watching this channel: people here edit and delete messages a lot. **MessageLogger** keeps them visible 👀"),
@@ -610,9 +610,9 @@ fn script(channel: u64) -> &'static [(u64, &'static str)] {
         C_RENCORD => &[
             (CORRO, "# Writing a Rencord plugin"),
             (CORRO, "Implement the `Plugin` trait. Hooks: `before_send`, `before_edit`, `message_create`, `message_update`, `message_delete`, `typing`, `message_actions`."),
-            (FERRIS, "Settings are declarative (`SettingDef::bool`, `::text`, `::select`) and RustCord renders the UI for you, like Vencord's `definePluginSettings`."),
+            (FERRIS, "Settings are declarative (`SettingDef::bool`, `::text`, `::select`) and RustCordRuna renders the UI for you, like Vencord's `definePluginSettings`."),
             (CLIPPY, "A plugin that panics gets disabled instead of crashing the client."),
-            (FERRIS, "[[fwd]] Welcome to **RustCord** 🦀 a native Discord client written in Rust."),
+            (FERRIS, "[[fwd]] Welcome to **RustCordRuna** 🦀 a native Discord client written in Rust."),
         ],
         C_LINKS => &[
             (FERRIS, "https://www.rust-lang.org"),
@@ -660,7 +660,7 @@ fn script(channel: u64) -> &'static [(u64, &'static str)] {
         ],
         C_THEMES => &[
             (CLIPPY, "Themes: ⚙ → **Themes**, then paste a Vencord/BetterDiscord theme URL."),
-            (CLIPPY, "RustCord can't run CSS, but it translates the theme's color variables (`--background-primary`, `--text-normal`, `--brand-experiment`, …) into native colors."),
+            (CLIPPY, "RustCordRuna can't run CSS, but it translates the theme's color variables (`--background-primary`, `--text-normal`, `--brand-experiment`, …) into native colors."),
             (FERRIS, "QuickCSS works the same way: `:root { --brand-experiment: #e8590c; }`"),
         ],
         DM_FERRIS => &[

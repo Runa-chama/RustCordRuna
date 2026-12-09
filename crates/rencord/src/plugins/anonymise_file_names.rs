@@ -16,7 +16,7 @@ impl Plugin for AnonymiseFileNames {
             id: "AnonymiseFileNames",
             name: "AnonymiseFileNames",
             description: "Gives the files you upload a new name, so their original names (which can say who or where you are) aren't shared.",
-            authors: &["RustCord", "MidnightKingg"],
+            authors: &["RustCordRuna", "MidnightKingg"],
             vencord_equivalent: Some("AnonymiseFileNames"),
             default_enabled: false,
         }

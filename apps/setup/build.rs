@@ -21,10 +21,10 @@ BEGIN
   BEGIN
     BLOCK "040904b0"
     BEGIN
-      VALUE "CompanyName", "RustCord"
+      VALUE "CompanyName", "RustCordRuna"
       VALUE "FileDescription", "{description}"
       VALUE "FileVersion", "{version}"
-      VALUE "ProductName", "RustCord"
+      VALUE "ProductName", "RustCordRuna"
       VALUE "ProductVersion", "{version}"
     END
   END

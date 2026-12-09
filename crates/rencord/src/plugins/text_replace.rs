@@ -48,7 +48,7 @@ impl Plugin for TextReplace {
             id: "TextReplace",
             name: "TextReplace",
             description: "Automatically replaces text in your messages before they're sent using custom rules.",
-            authors: &["RustCord", "DevModee"],
+            authors: &["RustCordRuna", "DevModee"],
             vencord_equivalent: Some("TextReplace"),
             default_enabled: false,
         }

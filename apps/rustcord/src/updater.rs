@@ -1,4 +1,4 @@
-//! Automatic updates, for a RustCord installed with RustCordSetup on Windows.
+//! Automatic updates, for a RustCord installed with RustCordRunaSetup on Windows.
 //!
 //! A minute after it starts, and every six hours after that, RustCord asks
 //! GitHub for its latest release. A newer version's installer is downloaded,
@@ -192,19 +192,19 @@ async fn update(client: &reqwest::Client, dir: &Path, installed: &str, set: &imp
     if !newer(&version, installed) {
         return Ok(None);
     }
-    let name = format!("RustCordSetup-{version}.exe");
+    let name = format!("RustCordRunaSetup-{version}.exe");
     let asset = |file: &str| {
         release["assets"].as_array().into_iter().flatten().find(|a| a["name"] == file).and_then(|a| Some((a["browser_download_url"].as_str()?.to_string(), a["size"].as_u64().unwrap_or(0))))
     };
     let (Some((url, size)), Some((sum_url, _))) = (asset(&name), asset(&format!("{name}.sha256"))) else {
-        return Err(crate::i18n::trf("RustCord {version} has no Windows installer yet", &[("version", &version)]));
+        return Err(crate::i18n::trf("RustCordRuna {version} has no Windows installer yet", &[("version", &version)]));
     };
     if !url.starts_with(DOWNLOADS) || !sum_url.starts_with(DOWNLOADS) {
-        return Err(crate::i18n::trf("RustCord {version}'s installer isn't on RustCord's release page", &[("version", &version)]));
+        return Err(crate::i18n::trf("RustCordRuna {version}'s installer isn't on RustCordRuna's release page", &[("version", &version)]));
     }
-    let failed = |e: reqwest::Error| crate::i18n::trf("Couldn't download RustCord {version} ({e})", &[("version", &version), ("e", &e)]);
+    let failed = |e: reqwest::Error| crate::i18n::trf("Couldn't download RustCordRuna {version} ({e})", &[("version", &version), ("e", &e)]);
     let sums = client.get(&sum_url).send().await.and_then(|r| r.error_for_status()).map_err(failed)?.text().await.map_err(failed)?;
-    let expected = sums.split_whitespace().next().filter(|h| h.len() == 64).ok_or_else(|| crate::i18n::trf("RustCord {version}'s checksum file is unreadable", &[("version", &version)]))?.to_ascii_lowercase();
+    let expected = sums.split_whitespace().next().filter(|h| h.len() == 64).ok_or_else(|| crate::i18n::trf("RustCordRuna {version}'s checksum file is unreadable", &[("version", &version)]))?.to_ascii_lowercase();
 
     log::info!("updater: downloading RustCord {version}");
     let file = std::env::temp_dir().join(&name);
@@ -233,7 +233,7 @@ async fn update(client: &reqwest::Client, dir: &Path, installed: &str, set: &imp
         if got == expected {
             Ok(())
         } else {
-            Err(crate::i18n::trf("RustCord {version}'s download was damaged (its checksum doesn't match)", &[("version", &version)]))
+            Err(crate::i18n::trf("RustCordRuna {version}'s download was damaged (its checksum doesn't match)", &[("version", &version)]))
         }
     }
     .await;
@@ -257,8 +257,8 @@ async fn update(client: &reqwest::Client, dir: &Path, installed: &str, set: &imp
     let _ = std::fs::remove_file(&file);
     match result {
         Ok(s) if s.success() => Ok(Some(version)),
-        Ok(s) => Err(crate::i18n::trf("RustCord {version}'s installer failed (exit code {code})", &[("version", &version), ("code", &s.code().unwrap_or(-1))])),
-        Err(e) => Err(crate::i18n::trf("Couldn't start RustCord {version}'s installer ({e})", &[("version", &version), ("e", &e)])),
+        Ok(s) => Err(crate::i18n::trf("RustCordRuna {version}'s installer failed (exit code {code})", &[("version", &version), ("code", &s.code().unwrap_or(-1))])),
+        Err(e) => Err(crate::i18n::trf("Couldn't start RustCordRuna {version}'s installer ({e})", &[("version", &version), ("e", &e)])),
     }
 }
 

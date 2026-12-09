@@ -1,12 +1,12 @@
 [package]
 name = "rustcord-setup"
-description = "RustCord's Windows installer and uninstaller"
+description = "RustCordRuna's Windows installer and uninstaller"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
-# Three programs: RustCordSetup (rustcord.exe and the uninstaller are
+# Three programs: RustCordRunaSetup (rustcord.exe and the uninstaller are
 # appended to it as a ZIP archive), the small uninstaller it leaves in the
 # install folder, and the build step that appends them.
 # Build it all with build-installer.cmd at the repository root.

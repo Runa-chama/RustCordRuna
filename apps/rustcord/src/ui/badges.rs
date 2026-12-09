@@ -404,13 +404,13 @@ pub fn rustcord_tier(joined: u64, now: u64) -> &'static str {
 }
 
 /// The RustCord badge as a Discord badge, for Discord's hover card:
-/// "RustCord", its tier, "User since 02/12/2026".
+/// "RustCordRuna", its tier, "User since 02/12/2026".
 fn rustcord_badge(m: &crate::registry::Membership, now: u64) -> BadgeInfo {
     let tier = rustcord_tier(m.joined, now).to_string();
     let since = chrono::DateTime::from_timestamp(m.joined as i64, 0).map(|d| d.with_timezone(&chrono::Local).format("%Y/%m/%d").to_string()).unwrap_or_default();
     BadgeInfo {
         id: RUSTCORD_BADGE,
-        name: "RustCord".into(),
+        name: "RustCordRuna".into(),
         info_label: crate::i18n::trf("User since {since}", &[("since", &since)]),
         big_icon: Some(RUSTCORD_ICON_URI.into()),
         owned: true,
@@ -430,7 +430,7 @@ pub fn rustcord_tooltip_above(ui: &Ui, anchor: Rect, t: &Theme, m: &crate::regis
         tooltip(ui, t, &b);
         if m.online {
             ui.add_space(4.0);
-            line(ui, crate::i18n::tr("Using RustCord right now"), crate::style::medium(14.0), Color32::from_rgb(0x43, 0xa2, 0x5a), 18.0);
+            line(ui, crate::i18n::tr("Using RustCordRuna right now"), crate::style::medium(14.0), Color32::from_rgb(0x43, 0xa2, 0x5a), 18.0);
         }
     });
 }

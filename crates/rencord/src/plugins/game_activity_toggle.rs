@@ -12,7 +12,7 @@ impl Plugin for GameActivityToggle {
             id: "GameActivityToggle",
             name: "GameActivityToggle",
             description: "Adds a button in the user panel to quickly toggle sharing your game activity.",
-            authors: &["RustCord", "p4han"],
+            authors: &["RustCordRuna", "p4han"],
             vencord_equivalent: Some("GameActivityToggle"),
             default_enabled: false,
         }

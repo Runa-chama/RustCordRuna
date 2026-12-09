@@ -88,7 +88,7 @@ impl Plugin for SendTimestamps {
             id: "SendTimestamps",
             name: "SendTimestamps",
             description: "Turns a time like 18:30 in your message into a live Discord timestamp.",
-            authors: &["RustCord", "krppd"],
+            authors: &["RustCordRuna", "krppd"],
             vencord_equivalent: Some("SendTimestamps"),
             default_enabled: false,
         }

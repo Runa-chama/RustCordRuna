@@ -10,7 +10,7 @@ pub const TYPING_INDICATOR_ID: &str = "TypingIndicator";
 pub const CALL_TIMER_ID: &str = "CallTimer";
 
 fn meta(id: &'static str, description: &'static str) -> PluginMeta {
-    PluginMeta { id, name: id, description, authors: &["RustCord", "MidnightKingg"], vencord_equivalent: Some(id), default_enabled: false }
+    PluginMeta { id, name: id, description, authors: &["RustCordRuna", "MidnightKingg"], vencord_equivalent: Some(id), default_enabled: false }
 }
 
 /// Vencord's ReadAllNotificationsButton: "Read All" under Home in the server

@@ -12,7 +12,7 @@ impl Plugin for NoReplyMention {
             id: "NoReplyMention",
             name: "NoReplyMention",
             description: "Replies start with \"@\" off, so they don't ping the author unless you turn it on.",
-            authors: &["RustCord", "DevModee"],
+            authors: &["RustCordRuna", "DevModee"],
             vencord_equivalent: Some("NoReplyMention"),
             default_enabled: false,
         }

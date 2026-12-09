@@ -13,7 +13,7 @@ impl Plugin for Unindent {
             id: "Unindent",
             name: "Unindent",
             description: "Removes the indentation every line of a code block shares when you send or edit it.",
-            authors: &["RustCord", "MidnightKingg"],
+            authors: &["RustCordRuna", "MidnightKingg"],
             vencord_equivalent: Some("Unindent"),
             default_enabled: false,
         }

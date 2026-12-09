@@ -137,7 +137,7 @@ impl RustCord {
                 (minute.api, "to Discord's API", t.header_primary),
                 (minute.media, "pictures & media", t.header_primary),
                 (minute.limited, "rate limited (429)", if minute.limited > 0 { Color32::from_rgb(0xf2, 0x3f, 0x43) } else { t.header_primary }),
-                (minute.held, "held back by RustCord", t.header_primary),
+                (minute.held, "held back by RustCordRuna", t.header_primary),
             ]
             .into_iter()
             .enumerate()
@@ -231,7 +231,7 @@ impl RustCord {
                 .collect();
             if rows.is_empty() {
                 ui.add_space(12.0);
-                let empty = crate::i18n::tr(if log.is_empty() { "Nothing yet: requests show here as RustCord sends them." } else { "No requests match." });
+                let empty = crate::i18n::tr(if log.is_empty() { "Nothing yet: requests show here as RustCordRuna sends them." } else { "No requests match." });
                 ui.label(RichText::new(empty).size(14.0).color(t.text_muted));
                 return;
             }

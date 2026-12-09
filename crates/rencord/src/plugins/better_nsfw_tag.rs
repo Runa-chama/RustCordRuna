@@ -11,7 +11,7 @@ impl Plugin for BetterNsfwTag {
             id: "BetterNsfwTag",
             name: "BetterNsfwTag",
             description: "Adds a clear NSFW badge next to age-restricted channels in the channel list.",
-            authors: &["RustCord", "p4han"],
+            authors: &["RustCordRuna", "p4han"],
             vencord_equivalent: None,
             default_enabled: false,
         }

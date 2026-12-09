@@ -16,7 +16,7 @@ impl Plugin for MessageSelect {
             id: ID,
             name: "MessageSelect",
             description: "Hold Ctrl + Shift and click messages to check them off, then press Ctrl + C to copy them all. Esc clears the selection.",
-            authors: &["RustCord"],
+            authors: &["RustCordRuna"],
             vencord_equivalent: None,
             default_enabled: false,
         }

@@ -28,8 +28,8 @@ fn main() {
         let Some(dir) = me.parent().map(|p| p.to_path_buf()) else { std::process::exit(1) };
         let mut delete_data = opts.delete_data;
         if !opts.silent {
-            let running = if running_from(&dir).is_empty() { "" } else { "\n\nRustCord is open: it is closed first." };
-            let page = Page::new(Icon::App, format!("Remove {APP}?"), format!("This removes {APP} and its shortcuts from this computer.{running}"))
+            let running = if running_from(&dir).is_empty() { "" } else { "\n\nRustCordRuna is open: it is closed first." };
+            let page = Page::new(Icon::App, format!("Remove {APP_NAME}?"), format!("This removes {APP_NAME} and its shortcuts from this computer.{running}"))
                 .button(REMOVE, "Remove")
                 .button(CANCEL, "Cancel")
                 .checkbox("Also delete my settings, cache and saved login", delete_data);
@@ -48,7 +48,7 @@ fn main() {
         let temp = temp_uninstaller();
         if let Err(e) = std::fs::copy(&me, &temp) {
             if !opts.silent {
-                error(&format!("{APP} wasn't removed"), &format!("Couldn't start removing it: {e}"));
+                error(&format!("{APP_NAME} wasn't removed"), &format!("Couldn't start removing it: {e}"));
             }
             std::process::exit(1);
         }
@@ -83,7 +83,7 @@ fn main() {
         }
         if attempt < 20 || opts.silent {
             std::thread::sleep(std::time::Duration::from_millis(250));
-        } else if !retry(&format!("{APP} is still running"), "Close it (also from the tray icon), then choose Retry.") {
+        } else if !retry(&format!("{APP_NAME} is still running"), "Close it (also from the tray icon), then choose Retry.") {
             break;
         }
     }
@@ -104,10 +104,10 @@ fn main() {
         if !opts.silent {
             let kept = if opts.delete_data { "Your settings, cache and saved login were deleted too." } else { "Your settings and login are kept, in case you install it again." };
             let folder = if dir.exists() { format!("\n\nThe folder {} holds other files and was left in place.", dir.display()) } else { String::new() };
-            info(&format!("{APP} was removed"), &format!("{kept}{folder}"));
+            info(&format!("{APP_NAME} was removed"), &format!("{kept}{folder}"));
         }
     } else if !opts.silent {
-        error(&format!("{APP} wasn't removed"), &format!("Files in {} are still in use.", dir.display()));
+        error(&format!("{APP_NAME} wasn't removed"), &format!("Files in {} are still in use.", dir.display()));
     }
     std::process::exit(if removed { 0 } else { 1 });
 }

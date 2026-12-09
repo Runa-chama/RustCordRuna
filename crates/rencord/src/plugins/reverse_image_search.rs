@@ -22,7 +22,7 @@ impl Plugin for ReverseImageSearch {
             id: "ReverseImageSearch",
             name: "ReverseImageSearch",
             description: "Adds \"Reverse Image Search\" to the menu of messages with a picture: it opens the picture in Google Lens, Yandex, TinEye and others.",
-            authors: &["RustCord", "MidnightKingg"],
+            authors: &["RustCordRuna", "MidnightKingg"],
             vencord_equivalent: Some("ReverseImageSearch"),
             default_enabled: false,
         }

@@ -56,7 +56,7 @@ impl RustCord {
         egui::Area::new(egui::Id::new("leaving")).order(Order::Tooltip).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
             egui::Frame::none().fill(t.surface_high).rounding(12.0).stroke(Stroke::new(1.0_f32, super::modal_border(&t))).inner_margin(24.0).show(ui, |ui| {
                 ui.set_width(392.0);
-                ui.label(RichText::new(crate::i18n::tr("Leaving RustCord")).font(bold(20.0)).color(t.header_primary));
+                ui.label(RichText::new(crate::i18n::tr("Leaving RustCordRuna")).font(bold(20.0)).color(t.header_primary));
                 ui.add_space(8.0);
                 ui.label(RichText::new(crate::i18n::tr("This link is taking you to the following website")).size(14.0).color(t.text_normal));
                 ui.add_space(8.0);

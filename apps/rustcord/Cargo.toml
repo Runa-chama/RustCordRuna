@@ -1,6 +1,6 @@
 [package]
 name = "rustcord"
-description = "RustCord: a native Discord client written in Rust, with the Rencord mod system"
+description = "RustCordRuna: a native Discord client written in Rust, with the Rencord mod system"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

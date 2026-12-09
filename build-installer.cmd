@@ -1,6 +1,6 @@
 @echo off
-rem Builds dist\RustCordSetup-<version>.exe: RustCord's installer for Windows,
-rem and next to it RustCordSetup-<version>.exe.sha256, its checksum (for
+rem Builds dist\RustCordRunaSetup-<version>.exe: RustCord's installer for Windows,
+rem and next to it RustCordRunaSetup-<version>.exe.sha256, its checksum (for
 rem anyone downloading it to check they got exactly this file).
 rem It builds RustCord, the uninstaller and the setup program, then
 rem rustcord-pack appends the first two to the setup program as a ZIP archive
@@ -38,8 +38,8 @@ for /f "tokens=2 delims== " %%v in ('findstr /b /c:"version = " Cargo.toml') do 
 if not defined VER (echo Couldn't read the version from Cargo.toml & exit /b 1)
 
 if not exist dist mkdir dist
-target\release\rustcord-pack.exe target\release\rustcord-setup.exe "dist\RustCordSetup-%VER%.exe" || exit /b 1
-powershell -NoProfile -Command "$h = (Get-FileHash -Algorithm SHA256 'dist\RustCordSetup-%VER%.exe').Hash.ToLower(); Set-Content -Encoding ascii 'dist\RustCordSetup-%VER%.exe.sha256' ($h + '  RustCordSetup-%VER%.exe')" || exit /b 1
+target\release\rustcord-pack.exe target\release\rustcord-setup.exe "dist\RustCordRunaSetup-%VER%.exe" || exit /b 1
+powershell -NoProfile -Command "$h = (Get-FileHash -Algorithm SHA256 'dist\RustCordRunaSetup-%VER%.exe').Hash.ToLower(); Set-Content -Encoding ascii 'dist\RustCordRunaSetup-%VER%.exe.sha256' ($h + '  RustCordRunaSetup-%VER%.exe')" || exit /b 1
 echo.
-echo Built dist\RustCordSetup-%VER%.exe
-type "dist\RustCordSetup-%VER%.exe.sha256"
+echo Built dist\RustCordRunaSetup-%VER%.exe
+type "dist\RustCordRunaSetup-%VER%.exe.sha256"

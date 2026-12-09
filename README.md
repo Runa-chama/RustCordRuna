@@ -38,12 +38,12 @@ No Electron, no browser engine: one small program that looks and feels like Disc
 
 Everything is on the [Releases](https://github.com/Runa-chama/RustCordRuna/releases) page.
 
-**Windows:** run **`RustCordSetup-<version>.exe`**. Windows 10 (1903 or newer) or Windows 11; no
+**Windows:** run **`RustCordRunaSetup-<version>.exe`**. Windows 10 (1903 or newer) or Windows 11; no
 administrator rights needed.
 
 - The installer isn't code-signed, so SmartScreen may warn the first time: **More info → Run anyway**.
 - Check your download against its `.sha256` file with
-  `(Get-FileHash -Algorithm SHA256 .\RustCordSetup-<version>.exe).Hash`.
+  `(Get-FileHash -Algorithm SHA256 .\RustCordRunaSetup-<version>.exe).Hash`.
 - Updating is running a newer installer: your settings and login stay.
 
 **Linux (experimental):** download **`RustCord-<version>-linux-x86_64.tar.gz`**, unpack it and run
@@ -176,7 +176,7 @@ in `target`. Later ones only rebuild what changed. The program ends up in
 `target\release\rustcord.exe`, which you can run directly from then on.
 
 **3. Optional: build the installer.** `build-installer.cmd` builds everything in release mode and
-writes `dist\RustCordSetup-<version>.exe` with its `.sha256`.
+writes `dist\RustCordRunaSetup-<version>.exe` with its `.sha256`.
 
 <details>
 <summary><b>Building on Linux</b></summary>
@@ -469,7 +469,7 @@ bar restarts into it.
 Uninstalling removes the program, its shortcuts and its Installed apps entry. Your settings and
 login stay unless you tick **Also delete my settings, cache and saved login**.
 
-For scripts: `RustCordSetup.exe /S [--dir <folder>] [--no-desktop] [--no-launch]
+For scripts: `RustCordRunaSetup.exe /S [--dir <folder>] [--no-desktop] [--no-launch]
 [--auto-update | --no-auto-update]` installs silently, and `rustcord-uninstall.exe /S [--delete-data]`
 removes it.
 

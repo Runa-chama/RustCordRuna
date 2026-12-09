@@ -13,7 +13,7 @@ impl Plugin for Translate {
             id: "Translate",
             name: "Translate",
             description: "Adds \"Translate\" to the menu of messages with text: it opens the text in Google Translate, in your language.",
-            authors: &["RustCord", "MidnightKingg"],
+            authors: &["RustCordRuna", "MidnightKingg"],
             vencord_equivalent: Some("Translate"),
             default_enabled: false,
         }

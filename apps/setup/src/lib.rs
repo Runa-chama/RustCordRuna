@@ -33,6 +33,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 pub const APP: &str = "RustCord";
+/// The name shown to the user. The install folder, the uninstall key and
+/// the config paths keep APP above, so existing installs stay put.
+pub const APP_NAME: &str = "RustCordRuna";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const EXE: &str = "rustcord.exe";
 pub const UNINSTALLER: &str = "rustcord-uninstall.exe";
@@ -149,7 +152,7 @@ pub fn create_shortcut(link: &Path, target: &Path) -> Result<(), String> {
         if let Some(dir) = target.parent() {
             sl.SetWorkingDirectory(&wide(dir)).map_err(|e| e.to_string())?;
         }
-        sl.SetDescription(&HSTRING::from("RustCord: a native Discord client")).map_err(|e| e.to_string())?;
+        sl.SetDescription(&HSTRING::from("RustCordRuna: a native Discord client")).map_err(|e| e.to_string())?;
         sl.SetIconLocation(&wide(target), 0).map_err(|e| e.to_string())?;
         let file: IPersistFile = sl.cast().map_err(|e| e.to_string())?;
         file.Save(&wide(link), true).map_err(|e| e.to_string())
@@ -181,9 +184,9 @@ pub fn register_uninstaller(dir: &Path, size_kb: u32) -> Result<(), String> {
     let exe = dir.join(EXE);
     let uninstall = dir.join(UNINSTALLER);
     let strings = [
-        ("DisplayName", APP.to_string()),
+        ("DisplayName", APP_NAME.to_string()),
         ("DisplayVersion", VERSION.to_string()),
-        ("Publisher", "RustCord".to_string()),
+        ("Publisher", "RustCordRuna".to_string()),
         ("DisplayIcon", format!("{},0", exe.display())),
         ("InstallLocation", dir.display().to_string()),
         ("UninstallString", format!("\"{}\"", uninstall.display())),
@@ -609,7 +612,7 @@ fn build(page: &Page, data: isize) -> Box<Built> {
         }
     }
     config.dwFlags = flags;
-    config.pszWindowTitle = keep(&format!("{APP} Setup"));
+    config.pszWindowTitle = keep(&format!("{APP_NAME} Setup"));
     config.pszMainInstruction = keep(&page.heading);
     config.pszContent = keep(&page.text);
     config.cButtons = buttons.len() as u32;
@@ -757,7 +760,7 @@ pub fn pick_folder(owner: HWND, start: &Path) -> Option<PathBuf> {
     unsafe {
         let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
         dialog.SetOptions(dialog.GetOptions().ok()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).ok()?;
-        let _ = dialog.SetTitle(&HSTRING::from(format!("Where should {APP} be installed?")));
+        let _ = dialog.SetTitle(&HSTRING::from(format!("Where should {APP_NAME} be installed?")));
         if let Some(existing) = start.ancestors().find(|p| p.is_dir()) {
             if let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(existing.as_os_str()), None) {
                 let _ = dialog.SetFolder(&item);

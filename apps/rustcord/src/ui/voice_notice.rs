@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 /// Discord's notice: 36 px tall under a 1 px border.
 pub const HEIGHT: f32 = 37.0;
-const MESSAGE: &str = "You were in a voice channel last time you left RustCord.";
+const MESSAGE: &str = "You were in a voice channel last time you left RustCordRuna.";
 
 /// A call, and whose account it was on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

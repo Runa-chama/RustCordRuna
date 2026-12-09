@@ -97,7 +97,7 @@ const GROUPS: &[(&str, &[Shortcut])] = &[
             all("Open User Settings", &[&[K::Mod, K::Text(",")]]),
             all("Zoom in or out", &[&[K::Mod, K::Text("+")], &[K::Mod, K::Text("-")]]),
             all("Reset zoom", &[&[K::Mod, K::Text("0")]]),
-            all("Reload RustCord", &[&[K::Mod, K::Text("R")]]),
+            all("Reload RustCordRuna", &[&[K::Mod, K::Text("R")]]),
             all("Close a window or menu", &[&[K::Esc]]),
             mac("Close the window", &[&[K::Mod, K::Text("W")]]),
         ],

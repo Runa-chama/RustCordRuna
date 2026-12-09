@@ -369,7 +369,7 @@ impl RustCord {
                 // Discord asks the owner to confirm with their 2FA code (60003),
                 // which only its own client can prompt for.
                 let text = if lower.contains("two factor") || lower.contains("two-factor") || lower.contains("mfa") || e.contains("60003") {
-                    trf("Discord wants your two-factor code to change this, which RustCord can't ask for yet. Change it on discord.com. ({e})", &[("e", &e)])
+                    trf("Discord wants your two-factor code to change this, which RustCordRuna can't ask for yet. Change it on discord.com. ({e})", &[("e", &e)])
                 } else {
                     trf("Couldn't change the 2FA requirement: {e}", &[("e", &e)])
                 };

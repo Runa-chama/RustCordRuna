@@ -32,7 +32,7 @@ impl Plugin for MessageLogger {
             id: "MessageLogger",
             name: "MessageLogger",
             description: "Keeps deleted messages visible (in red) and logs the edit history of messages.",
-            authors: &["RustCord"],
+            authors: &["RustCordRuna"],
             vencord_equivalent: Some("MessageLogger"),
             default_enabled: true,
         }

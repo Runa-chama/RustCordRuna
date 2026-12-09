@@ -17,7 +17,7 @@ impl Plugin for SilentMessageToggle {
             id: "SilentMessageToggle",
             name: "SilentMessageToggle",
             description: "While on, your messages are sent silently, like \"@silent\": no notification sound or push for anyone.",
-            authors: &["RustCord", "MidnightKingg"],
+            authors: &["RustCordRuna", "MidnightKingg"],
             vencord_equivalent: Some("SilentMessageToggle"),
             default_enabled: false,
         }

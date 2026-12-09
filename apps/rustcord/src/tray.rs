@@ -165,7 +165,7 @@ mod linux {
             "rustcord".into()
         }
         fn title(&self) -> String {
-            "RustCord".into()
+            "RustCordRuna".into()
         }
         fn icon_pixmap(&self) -> Vec<ksni::Icon> {
             icon()
@@ -705,7 +705,7 @@ mod win {
         nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
         nid.uCallbackMessage = WM_TRAY;
         nid.hIcon = icon as HICON;
-        let tip = wide("RustCord");
+        let tip = wide("RustCordRuna");
         for (i, c) in tip.iter().take(nid.szTip.len() - 1).enumerate() {
             nid.szTip[i] = *c;
         }
@@ -714,7 +714,7 @@ mod win {
 
     unsafe fn show_menu(hwnd: HWND) {
         let menu = CreatePopupMenu();
-        let items: [(usize, &str); 5] = [(ID_OPEN, crate::i18n::tr("Open")), (ID_ABOUT, crate::i18n::tr("About")), (ID_RESET, crate::i18n::tr("Reset RustCord")), (ID_RESTART, crate::i18n::tr("Restart")), (ID_QUIT, crate::i18n::tr("Quit"))];
+        let items: [(usize, &str); 5] = [(ID_OPEN, crate::i18n::tr("Open")), (ID_ABOUT, crate::i18n::tr("About")), (ID_RESET, crate::i18n::tr("Reset RustCordRuna")), (ID_RESTART, crate::i18n::tr("Restart")), (ID_QUIT, crate::i18n::tr("Quit"))];
         for (id, label) in items {
             if id == ID_RESTART {
                 AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
@@ -749,8 +749,8 @@ mod win {
                     ID_OPEN => send(TrayAction::Open),
                     ID_ABOUT => send(TrayAction::About),
                     ID_RESET => {
-                        let text = wide(crate::i18n::tr("Reset RustCord?\n\nThis logs you out, clears RustCord's cache and resets all of its settings. RustCord restarts afterwards."));
-                        let title = wide(crate::i18n::tr("Reset RustCord"));
+                        let text = wide(crate::i18n::tr("Reset RustCordRuna?\n\nThis logs you out, clears RustCordRuna's cache and resets all of its settings. RustCordRuna restarts afterwards."));
+                        let title = wide(crate::i18n::tr("Reset RustCordRuna"));
                         if MessageBoxW(hwnd, text.as_ptr(), title.as_ptr(), MB_YESNO | MB_ICONWARNING | MB_SETFOREGROUND) == IDYES {
                             send(TrayAction::Reset);
                         }
@@ -818,7 +818,7 @@ mod win {
         let class = wide(CLASS);
         let wc = WNDCLASSW { lpfnWndProc: Some(wndproc), hInstance: hinst, lpszClassName: class.as_ptr(), ..std::mem::zeroed() };
         RegisterClassW(&wc);
-        let title = wide("RustCord tray");
+        let title = wide("RustCordRuna tray");
         let hwnd = CreateWindowExW(0, class.as_ptr(), title.as_ptr(), WS_OVERLAPPED, 0, 0, 0, 0, std::ptr::null_mut(), std::ptr::null_mut(), hinst, std::ptr::null());
         if hwnd.is_null() {
             log::warn!("tray: couldn't create the tray window");

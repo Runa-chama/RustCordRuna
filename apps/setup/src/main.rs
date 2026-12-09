@@ -1,9 +1,9 @@
-//! RustCordSetup.exe: installs RustCord for the current user.
+//! RustCordRunaSetup.exe: installs RustCord for the current user.
 //!
 //! Double-click it for a window that asks where to install and whether to add
 //! a desktop shortcut, shows its progress, asks whether RustCord should keep
 //! itself up to date and offers to start it; or run it from a script:
-//!   RustCordSetup.exe /S [--dir <folder>] [--no-desktop] [--no-launch]
+//!   RustCordRunaSetup.exe /S [--dir <folder>] [--no-desktop] [--no-launch]
 //!                        [--auto-update | --no-auto-update]
 //! Running it again over an existing install updates it. The window closes a
 //! running RustCord first; a silent update leaves it open, and the new
@@ -16,7 +16,7 @@
 
 #[cfg(not(windows))]
 fn main() {
-    eprintln!("RustCord's installer is for Windows.");
+    eprintln!("RustCordRuna's installer is for Windows.");
 }
 
 #[cfg(windows)]
@@ -41,7 +41,7 @@ mod setup {
             let entries = archive::entries(&file).map_err(|e| format!("This installer couldn't read itself ({e}). Download it again."))?;
             let find = |name: &str| entries.iter().find(|e| e.name == name).cloned();
             let (Some(rustcord), Some(uninstaller)) = (find(EXE), find(UNINSTALLER)) else {
-                return Err("This installer has no RustCord inside it. Build it with build-installer.cmd, which packs RustCord and the uninstaller into it.".into());
+                return Err("This installer has no RustCordRuna inside it. Build it with build-installer.cmd, which packs RustCordRuna and the uninstaller into it.".into());
             };
             Ok(Self { file, rustcord, uninstaller })
         }
@@ -135,7 +135,7 @@ mod setup {
                 }
             }
             let size_kb = (payload.size() / 1024) as u32;
-            register_uninstaller(dir, size_kb).map_err(|e| Failure::Error(format!("Couldn't add RustCord to Installed apps: {e}")))?;
+            register_uninstaller(dir, size_kb).map_err(|e| Failure::Error(format!("Couldn't add RustCordRuna to Installed apps: {e}")))?;
             refresh_icons();
             job.progress.store(1000, Ordering::Relaxed);
             Ok(())
@@ -184,23 +184,23 @@ mod setup {
             let mb = self.payload.size().div_ceil(1024 * 1024);
             let folder = format!("Folder: {}", self.dir.display());
             let (heading, text, go) = if self.updating {
-                let running = if running_from(&self.dir).is_empty() { "" } else { "\n\nRustCord is open: it is closed first." };
+                let running = if running_from(&self.dir).is_empty() { "" } else { "\n\nRustCordRuna is open: it is closed first." };
                 let kept = "Your settings and login are kept.";
                 // What is there now decides what this is: an update, the same
                 // version again, or (worth a warning) a step back.
                 let (heading, about, go) = match installed_version(&self.dir) {
-                    Some(old) if older(&old, VERSION) => (format!("Update {APP} to version {VERSION}"), format!("Version {old} is installed here. {kept}"), "Update"),
+                    Some(old) if older(&old, VERSION) => (format!("Update {APP_NAME} to version {VERSION}"), format!("Version {old} is installed here. {kept}"), "Update"),
                     Some(old) if older(VERSION, &old) => {
-                        (format!("Go back to {APP} {VERSION}?"), format!("A newer version, {old}, is installed here. This setup replaces it with the older {VERSION}. {kept}"), "Replace")
+                        (format!("Go back to {APP_NAME} {VERSION}?"), format!("A newer version, {old}, is installed here. This setup replaces it with the older {VERSION}. {kept}"), "Replace")
                     }
-                    Some(_) => (format!("Reinstall {APP} {VERSION}"), format!("This version is already installed here; its files are replaced. {kept}"), "Reinstall"),
-                    None => (format!("Update {APP} to version {VERSION}"), format!("{APP} is already installed here. {kept}"), "Update"),
+                    Some(_) => (format!("Reinstall {APP_NAME} {VERSION}"), format!("This version is already installed here; its files are replaced. {kept}"), "Reinstall"),
+                    None => (format!("Update {APP_NAME} to version {VERSION}"), format!("{APP_NAME} is already installed here. {kept}"), "Update"),
                 };
                 (heading, format!("{about}\n\n{folder}{running}"), go)
             } else {
                 (
-                    format!("Install {APP} {VERSION}"),
-                    format!("{APP} is installed for your Windows account only, so no administrator rights are needed. It takes {mb} MB.\n\n{folder}"),
+                    format!("Install {APP_NAME} {VERSION}"),
+                    format!("{APP_NAME} is installed for your Windows account only, so no administrator rights are needed. It takes {mb} MB.\n\n{folder}"),
                     "Install",
                 )
             };
@@ -208,11 +208,11 @@ mod setup {
         }
 
         fn finished(&self) -> Page {
-            let heading = format!("{APP} {VERSION} is installed");
+            let heading = format!("{APP_NAME} {VERSION} is installed");
             let text = if self.desktop { "You'll find it in the Start menu and on your desktop." } else { "You'll find it in the Start menu." };
             let page = Page::new(Icon::App, heading, text);
-            let page = if self.offer_launch { page.button(LAUNCH, &format!("Start {APP}")).button(FINISH, "Close") } else { page.button(FINISH, "Finish") };
-            page.checkbox(&format!("Keep {APP} up to date automatically"), self.auto_update)
+            let page = if self.offer_launch { page.button(LAUNCH, &format!("Start {APP_NAME}")).button(FINISH, "Close") } else { page.button(FINISH, "Finish") };
+            page.checkbox(&format!("Keep {APP_NAME} up to date automatically"), self.auto_update)
         }
     }
 
@@ -228,7 +228,7 @@ mod setup {
                         *worker.result.lock().unwrap() = Some(result);
                     });
                     self.stage = Stage::Installing(job);
-                    let heading = if self.updating { format!("Updating {APP}…") } else { format!("Installing {APP}…") };
+                    let heading = if self.updating { format!("Updating {APP_NAME}…") } else { format!("Installing {APP_NAME}…") };
                     ui.navigate(Page::new(Icon::App, heading, format!("Copying files to {}", self.dir.display())).progress().button(CANCEL, "Cancel"));
                     false
                 }
@@ -268,7 +268,7 @@ mod setup {
             let Stage::Installing(job) = &self.stage else { return };
             ui.set_progress(job.progress.load(Ordering::Relaxed));
             let Some(result) = job.result.lock().unwrap().take() else { return };
-            let not_done = if self.updating { format!("{APP} wasn't updated") } else { format!("{APP} wasn't installed") };
+            let not_done = if self.updating { format!("{APP_NAME} wasn't updated") } else { format!("{APP_NAME} wasn't installed") };
             match result {
                 Ok(()) => {
                     self.stage = Stage::Done;
@@ -296,7 +296,7 @@ mod setup {
             Ok(payload) => payload,
             Err(e) => {
                 if !opts.silent {
-                    error(&format!("{APP} can't be installed"), &e);
+                    error(&format!("{APP_NAME} can't be installed"), &e);
                 }
                 std::process::exit(2);
             }
@@ -305,7 +305,7 @@ mod setup {
         let installed = registered_dir().filter(|d| d.join(EXE).exists());
         let Some(dir) = opts.dir.clone().or(installed).or_else(default_dir) else {
             if !opts.silent {
-                error(&format!("{APP} can't be installed"), "Couldn't find your local Programs folder.");
+                error(&format!("{APP_NAME} can't be installed"), "Couldn't find your local Programs folder.");
             }
             std::process::exit(1);
         };
