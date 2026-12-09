@@ -3555,5 +3555,7 @@
   "Interface font": "UI フォント",
   "Japanese font": "日本語フォント",
   "Search fonts": "フォントを検索",
-  "No fonts match": "一致するフォントがありません"
+  "No fonts match": "一致するフォントがありません",
+  "Start in the System Tray": "システムトレイで起動",
+  "Opens in the notification area with no window — including when Windows starts it at sign-in.": "ウィンドウを表示せず通知領域に入った状態で起動します。Windows のサインイン時も同様です。"
 }

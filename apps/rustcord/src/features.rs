@@ -428,6 +428,9 @@ pub struct LocalPrefs {
     /// had it off as `close_to_tray`; a new name, so the default reaches
     /// everyone that file already says "off" for.)
     pub minimize_to_tray: bool,
+    /// Start in the notification area, with no window: on Windows the Run
+    /// key at sign-in starts RustCordRuna with `--background`, to the same end.
+    pub start_in_tray: bool,
     /// Windows' own title bar and frame instead of RustCord's (Windows).
     /// None until chosen: RustCord's, unless the start-up check found the
     /// graphics driver drawing the frameless window out of place (see
@@ -587,6 +590,7 @@ impl Default for LocalPrefs {
             share_rustcord: false,
             skin_tone: 0,
             minimize_to_tray: true,
+            start_in_tray: false,
             windows_title_bar: None,
             frame_checked: String::new(),
             desktop_notifications: true,
@@ -681,6 +685,93 @@ pub fn windows_title_bar(dir: Option<&Path>) -> bool {
         .and_then(|s| serde_json::from_str::<Saved>(&s).ok())
         .and_then(|s| s.windows_title_bar)
         .unwrap_or(false)
+}
+
+/// The saved "Start in the System Tray", read before the window is made (see
+/// `windows_title_bar`), so it can be made invisible from the start.
+pub fn starts_in_tray(dir: Option<&Path>) -> bool {
+    #[derive(Default, serde::Deserialize)]
+    #[serde(default)]
+    struct Saved {
+        start_in_tray: bool,
+    }
+    dir.and_then(|d| std::fs::read_to_string(d.join("prefs.json")).ok())
+        .and_then(|s| serde_json::from_str::<Saved>(&s).ok())
+        .map(|s| s.start_in_tray)
+        .unwrap_or(false)
+}
+
+/// Windows' sign-in start (the user's Run key), as "Start in the System Tray"
+/// leaves it: this program, quoted, with `--background`.
+#[cfg(windows)]
+const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+#[cfg(windows)]
+const RUN_VALUE: &str = "RustCordRuna";
+
+/// Whether Windows starts RustCordRuna at sign-in, into the notification area.
+#[cfg(windows)]
+pub fn starts_with_windows() -> bool {
+    use windows_sys::Win32::Foundation::ERROR_MORE_DATA;
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+    let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+    let (key, name) = (wide(RUN_KEY), wide(RUN_VALUE));
+    let mut value = [0u16; 512];
+    let mut size = (value.len() * 2) as u32;
+    // SAFETY: NUL-terminated names; a buffer and its size in bytes. A value
+    // too big for the buffer still answers ERROR_MORE_DATA (and the size it
+    // needs), which means it is there.
+    let read = unsafe { RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), value.as_mut_ptr().cast(), &mut size) };
+    read == 0 || read == ERROR_MORE_DATA
+}
+
+/// Whether Windows starts RustCordRuna at sign-in (Windows only: elsewhere
+/// there is no such key, and the setting only calls this on Windows).
+#[cfg(not(windows))]
+pub fn starts_with_windows() -> bool {
+    false
+}
+
+/// Start RustCordRuna at Windows sign-in, into the notification area
+/// (`"<this program>" --background` in the Run key), or stop doing so:
+/// whether it worked.
+#[cfg(windows)]
+pub fn set_starts_with_windows(on: bool) -> bool {
+    use windows_sys::Win32::System::Registry::{RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegOpenKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ};
+    let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+    let (key_path, name) = (wide(RUN_KEY), wide(RUN_VALUE));
+    let mut key: HKEY = std::ptr::null_mut();
+    if on {
+        let Ok(exe) = std::env::current_exe() else { return false };
+        let data = wide(&format!("\"{}\" --background", exe.display()));
+        // SAFETY: creates (or opens) the Run key under the user's own hive.
+        let created = unsafe { RegCreateKeyExW(HKEY_CURRENT_USER, key_path.as_ptr(), 0, std::ptr::null(), REG_OPTION_NON_VOLATILE, KEY_WRITE, std::ptr::null(), &mut key, std::ptr::null_mut()) };
+        if created != 0 {
+            return false;
+        }
+        // SAFETY: `key` is open for writing; the data (UTF-16 with its
+        // terminating NUL, in bytes) outlives the call.
+        let written = unsafe { RegSetValueExW(key, name.as_ptr(), 0, REG_SZ, data.as_ptr().cast(), (data.len() * 2) as u32) };
+        // SAFETY: the key opened above.
+        unsafe { RegCloseKey(key) };
+        written == 0
+    } else {
+        // SAFETY: opens the Run key under the user's own hive.
+        let opened = unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, key_path.as_ptr(), 0, KEY_WRITE, &mut key) };
+        if opened != 0 {
+            return false;
+        }
+        // SAFETY: `key` is open for writing.
+        let deleted = unsafe { RegDeleteValueW(key, name.as_ptr()) };
+        // SAFETY: the key opened above.
+        unsafe { RegCloseKey(key) };
+        deleted == 0
+    }
+}
+
+/// Starting at sign-in (there is no such thing off Windows; nothing to do).
+#[cfg(not(windows))]
+pub fn set_starts_with_windows(_on: bool) -> bool {
+    true
 }
 
 pub fn save_prefs(dir: Option<&Path>, prefs: &LocalPrefs) {

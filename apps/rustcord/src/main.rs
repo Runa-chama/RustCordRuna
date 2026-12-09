@@ -91,6 +91,9 @@ fn main() -> eframe::Result<()> {
     diagnostics::idle::start();
     i18n::init();
     let demo = std::env::args().any(|a| a == "--demo");
+    // Windows' sign-in start (`features::set_starts_with_windows`).
+    let background = std::env::args().any(|a| a == "--background");
+    let start_hidden = !demo && (background || features::starts_in_tray(paths::config_dir().as_deref()));
     // The network thread and the saved login's session start now, while the
     // window, its GPU context and the fonts are being set up.
     let backend = backend::Backend::spawn(demo);
@@ -102,6 +105,7 @@ fn main() -> eframe::Result<()> {
         .with_app_id("rustcord")
         .with_inner_size([1280.0, 800.0])
         .with_min_inner_size([940.0, 560.0])
+        .with_visible(!start_hidden)
         .with_icon(app_icon());
     // Discord's desktop app draws its own title bar. On macOS it keeps the
     // window's traffic lights, over the left end of that bar. On Windows it
@@ -123,7 +127,7 @@ fn main() -> eframe::Result<()> {
             }
             #[cfg(target_os = "macos")]
             tray::add_edit_menu();
-            Ok(Box::new(app::RustCord::new(cc, demo, backend, launch)))
+            Ok(Box::new(app::RustCord::new(cc, demo, background, backend, launch)))
         }),
     );
     // No icon left behind in the notification area.

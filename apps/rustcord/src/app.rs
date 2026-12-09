@@ -482,6 +482,9 @@ pub struct RustCord {
     tray_usable: bool,
     /// The window is hidden in the notification area.
     window_hidden: bool,
+    /// Starting hidden there (`start_in_tray` / `--background`), still to go
+    /// until the window handle is known (see `update`).
+    start_hidden_pending: bool,
     /// The window's size while it was last shown (see `raw_input_hook`).
     laid_out_at: Option<egui::Rect>,
     /// RustCord is quitting for real (the tray's Quit, a restart, another
@@ -587,7 +590,7 @@ pub fn now_ms() -> u64 {
 }
 
 impl RustCord {
-    pub fn new(cc: &eframe::CreationContext, demo: bool, backend: Backend, launch: Launch) -> Self {
+    pub fn new(cc: &eframe::CreationContext, demo: bool, background: bool, backend: Backend, launch: Launch) -> Self {
         crate::diagnostics::trim_after_graphics_setup();
         backend.attach(cc.egui_ctx.clone());
         egui_extras::install_image_loaders(&cc.egui_ctx);
@@ -618,6 +621,14 @@ impl RustCord {
         let nav = crate::features::load_nav(crate::features::nav_file(session.as_ref().map(|(id, _)| *id)).as_deref());
         let tray = crate::tray::start(cc.egui_ctx.clone());
         let tray_usable = tray.is_some();
+        // Starting in the notification area (`--background`, or the setting):
+        // the window was made invisible (main.rs); `update` hides it for real
+        // once its handle is known. With no tray icon it must show instead,
+        // not stay hidden with nowhere to bring it back from.
+        let start_hidden = !demo && (background || prefs.start_in_tray) && tray_usable;
+        if !demo && (background || prefs.start_in_tray) && !tray_usable {
+            cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+        }
         let window_file = crate::window_place::file(demo);
         let window_place = crate::window_place::load(window_file.as_deref());
         let gpu = cc.gl.as_ref().map(|gl| {
@@ -830,7 +841,8 @@ impl RustCord {
             device_theme_at: None,
             tray,
             tray_usable,
-            window_hidden: false,
+            window_hidden: start_hidden,
+            start_hidden_pending: start_hidden,
             quitting: false,
             laid_out_at: None,
             window_file,
@@ -4256,6 +4268,20 @@ impl eframe::App for RustCord {
                         crate::window_place::apply(self.hwnd, place);
                     }
                 }
+            }
+        }
+        // Starting hidden: now that the handle is known, go to the tray for
+        // real. On Windows `hide_to_tray` makes it a minimized tool window,
+        // which (unlike a hidden window) still gets paint messages (see
+        // `tray::to_tray`); the builder's initial invisibility only avoids
+        // the first-frame flash.
+        if self.start_hidden_pending && self.hwnd != 0 {
+            self.start_hidden_pending = false;
+            if self.tray_available() {
+                self.hide_to_tray(ctx);
+            } else {
+                self.window_hidden = false;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
             }
         }
         // The provider player goes where the previous frame drew its box, now
