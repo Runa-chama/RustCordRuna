@@ -633,7 +633,7 @@ fn activity_date(ms: i64, today: chrono::NaiveDate) -> String {
     match (today - d.date_naive()).num_days() {
         0 => crate::i18n::tr("Today").into(),
         1 => crate::i18n::tr("Yesterday").into(),
-        _ => d.format("%d/%m/%Y").to_string(),
+        _ => d.format("%Y/%m/%d").to_string(),
     }
 }
 
@@ -1312,7 +1312,7 @@ impl RustCord {
                     if ui.interact(name_rect, egui::Id::new(("gp_boost_who", i)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                         acts.push(Act::Profile(a.user.clone(), row.left_top() - vec2(330.0, 0.0)));
                     }
-                    let full = DateTime::from_timestamp_millis(a.at).map(|d| d.with_timezone(&Local).format(if super::hour24() { "%A, %-d %B %Y at %H:%M" } else { "%A, %-d %B %Y at %I:%M %P" }).to_string());
+                    let full = DateTime::from_timestamp_millis(a.at).map(|d| d.with_timezone(&Local).format("%Y/%m/%d %H:%M:%S").to_string());
                     if let Some(full) = full {
                         ui.interact(ts, egui::Id::new(("gp_boost_when", i)), Sense::hover()).on_hover_text(full);
                     }

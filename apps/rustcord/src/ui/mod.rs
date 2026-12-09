@@ -2228,7 +2228,7 @@ pub fn format_timestamp(ts: &str) -> String {
     } else if Some(day) == today.pred_opt() {
         crate::i18n::trf("Yesterday at {time}", &[("time", &local.format(time_fmt()))])
     } else {
-        format!("{}, {}", local.format("%d/%m/%Y"), local.format(time_fmt()))
+        local.format("%Y/%m/%d %H:%M:%S").to_string()
     }
 }
 

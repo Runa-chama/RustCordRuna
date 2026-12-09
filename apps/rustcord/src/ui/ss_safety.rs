@@ -1016,7 +1016,7 @@ fn when_label(ms: u64) -> String {
         0 => trf("Today at {time}", &[("time", &time)]),
         1 => trf("Yesterday at {time}", &[("time", &time)]),
         2..=6 => trf("Last {day} at {time}", &[("day", &local.format("%A")), ("time", &time)]),
-        _ => local.format("%d/%m/%Y").to_string(),
+        _ => local.format("%Y/%m/%d %H:%M:%S").to_string(),
     }
 }
 

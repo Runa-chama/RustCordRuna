@@ -1251,7 +1251,7 @@ impl RustCord {
                             match when {
                                 Some(w) => {
                                     ui.painter_at(cell).text(pos2(cell.left(), cy), Align2::LEFT_CENTER, ago((now - w).num_seconds()), FontId::proportional(13.5), t.text_normal);
-                                    let full_date = w.with_timezone(&Local).format("%-d %B %Y, %H:%M").to_string();
+                                    let full_date = w.with_timezone(&Local).format("%Y/%m/%d %H:%M:%S").to_string();
                                     ui.interact(cell, egui::Id::new(("gp_member_cell", row.user.id.0, i)), Sense::hover()).on_hover_text(full_date);
                                 }
                                 None => {

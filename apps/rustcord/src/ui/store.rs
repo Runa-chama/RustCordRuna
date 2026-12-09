@@ -599,7 +599,7 @@ fn subscription_card(ui: &mut Ui, sub: Option<&Subscription>, w: f32) -> Option<
         Some(s) => {
             let plan = s.items.first().map_or("Nitro", |i| plan_name(i.plan_id.0));
             ui.painter().text(pos2(x, rect.top() + 32.0), Align2::LEFT_CENTER, plan, strong(22.0), Color32::WHITE);
-            let end = s.current_period_end.as_deref().and_then(parse_time).map(|d| d.format("%-d %B %Y").to_string());
+            let end = s.current_period_end.as_deref().and_then(parse_time).map(|d| d.format("%Y/%m/%d").to_string());
             let line = match (s.canceled_at.is_some() || s.status == 3, end) {
                 (true, Some(d)) => crate::i18n::trf("Ends on {date}", &[("date", &d)]),
                 (false, Some(d)) => crate::i18n::trf("Renews on {date}", &[("date", &d)]),

@@ -1857,7 +1857,7 @@ impl RustCord {
                     let start = ui.cursor().top();
                     let dated = new_day && day.is_some();
                     if dated {
-                        self.divider(ui, &day.map(|d| d.format("%-d %B %Y").to_string()).unwrap_or_default(), unread_here);
+                        self.divider(ui, &day.map(|d| d.format("%Y/%m/%d").to_string()).unwrap_or_default(), unread_here);
                     }
                     self.message_row(ui, m, grouped, me, prev_toolbar, editing, actions);
                     if unread_here && !dated {
@@ -2026,7 +2026,7 @@ impl RustCord {
             _ => crate::i18n::trf("{count} new messages since {time}", &[("count", &count), ("time", &time)]),
         };
         if since.date_naive() != chrono::Local::now().date_naive() {
-            text += &format!(" on {}", since.format("%-d %B %Y"));
+            text += &format!(" on {}", since.format("%Y/%m/%d"));
         }
         // 8 px in from the left, 16 from the right (the scrollbar), 32 tall
         // plus a 1 px border, flush with the top.
@@ -3831,7 +3831,7 @@ impl RustCord {
                         ui.painter().rect_filled(rect, 3.0, crate::style::rgba(151, 151, 159, 31));
                         ui.painter().galley(pos2(rect.left() + 2.0, rect.top()), galley, color);
                         if let Some(d) = chrono::DateTime::from_timestamp(*unix, 0) {
-                            r.on_hover_text(d.with_timezone(&chrono::Local).format("%A, %-d %B %Y %H:%M").to_string());
+                            r.on_hover_text(d.with_timezone(&chrono::Local).format("%Y/%m/%d %H:%M:%S").to_string());
                         }
                     }
                 }

@@ -17,7 +17,7 @@ fn popup_shadow() -> Shadow {
 /// Date like "5 November 2026".
 pub fn long_date(ms: u64) -> String {
     chrono::DateTime::from_timestamp_millis(ms as i64)
-        .map(|d| d.with_timezone(&chrono::Local).format("%-d %b %Y").to_string())
+        .map(|d| d.with_timezone(&chrono::Local).format("%Y/%m/%d").to_string())
         .unwrap_or_default()
 }
 

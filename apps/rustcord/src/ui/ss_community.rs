@@ -944,7 +944,7 @@ impl RustCord {
         let Some(v) = self.ss_loaded(ui, t, &tag, &path, acts) else { return };
         let boosts = vu64(v, "premium_subscription_count");
         let created = chrono::DateTime::from_timestamp((g.timestamp_ms() / 1000) as i64, 0)
-            .map(|d| d.with_timezone(&chrono::Local).format("%-d %b %Y").to_string())
+            .map(|d| d.with_timezone(&chrono::Local).format("%Y/%m/%d").to_string())
             .unwrap_or_default();
         let tiles = [
             ("MEMBERS", grouped(vu64(v, "approximate_member_count"))),

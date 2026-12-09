@@ -59,7 +59,7 @@ fn join_method(e: &Value) -> (&str, &'static str) {
 fn when(unix: i64) -> (String, String) {
     let Some(dt) = chrono::DateTime::from_timestamp(unix, 0) else { return (String::new(), String::new()) };
     let local = dt.with_timezone(&chrono::Local);
-    let date = format!("{}, {}", local.format("%-d %b %Y"), local.format(crate::ui::time_fmt()));
+    let date = local.format("%Y/%m/%d %H:%M:%S").to_string();
     (crate::ui::relative_time(unix - chrono::Utc::now().timestamp()), date)
 }
 

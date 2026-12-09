@@ -244,7 +244,7 @@ pub fn metadata_lines(meta: Option<&serde_json::Value>) -> Vec<String> {
             .ok()
             .or_else(|| chrono::NaiveDate::parse_from_str(s.get(..10).unwrap_or(s), "%Y-%m-%d").ok());
         if let Some(d) = date {
-            lines.push(format!("Member since {}", d.format("%-d %b %Y")));
+            lines.push(format!("Member since {}", d.format("%Y/%m/%d")));
         }
     }
     let mut stats = Vec::new();

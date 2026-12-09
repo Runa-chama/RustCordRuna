@@ -407,7 +407,7 @@ pub fn rustcord_tier(joined: u64, now: u64) -> &'static str {
 /// "RustCord", its tier, "User since 02/12/2026".
 fn rustcord_badge(m: &crate::registry::Membership, now: u64) -> BadgeInfo {
     let tier = rustcord_tier(m.joined, now).to_string();
-    let since = chrono::DateTime::from_timestamp(m.joined as i64, 0).map(|d| d.with_timezone(&chrono::Local).format("%d/%m/%Y").to_string()).unwrap_or_default();
+    let since = chrono::DateTime::from_timestamp(m.joined as i64, 0).map(|d| d.with_timezone(&chrono::Local).format("%Y/%m/%d").to_string()).unwrap_or_default();
     BadgeInfo {
         id: RUSTCORD_BADGE,
         name: "RustCord".into(),

@@ -2936,11 +2936,6 @@ impl RustCord {
             crate::ui::SHOW_SECONDS.store(v, std::sync::atomic::Ordering::Relaxed);
             self.save_prefs();
         }
-        if let Some(v) = toggle_row(ui, t, "Show seconds", "Include seconds in message and time labels.", self.prefs.show_seconds) {
-            self.prefs.show_seconds = v;
-            crate::ui::SHOW_SECONDS.store(v, std::sync::atomic::Ordering::Relaxed);
-            self.save_prefs();
-        }
     }
 
     // ---- Games & Apps ---------------------------------------------------------
@@ -3737,7 +3732,7 @@ fn scope_text(scope: &str) -> String {
 
 /// "19 December 2026" from an ISO-8601 time (empty if it isn't one).
 fn long_date(iso: &str) -> String {
-    chrono::DateTime::parse_from_rfc3339(iso).map(|d| d.with_timezone(&chrono::Local).format("%-d %B %Y").to_string()).unwrap_or_default()
+    chrono::DateTime::parse_from_rfc3339(iso).map(|d| d.with_timezone(&chrono::Local).format("%Y/%m/%d").to_string()).unwrap_or_default()
 }
 
 /// An amount in a currency's smallest unit, as Discord's receipts show it.
