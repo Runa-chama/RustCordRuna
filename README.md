@@ -17,9 +17,9 @@ No Electron, no browser engine: one small program that looks and feels like Disc
 <a href="#architecture">🏗️ Architecture</a> •
 <a href="#faq">❓ FAQ</a>
 
-[![Release](https://img.shields.io/github/v/release/VRonGitHub/RustCord?label=release&color=5865F2)](https://github.com/VRonGitHub/RustCord/releases)
-[![Downloads](https://img.shields.io/github/downloads/VRonGitHub/RustCord/total?color=3ba55c)](https://github.com/VRonGitHub/RustCord/releases)
-[![Stars](https://img.shields.io/github/stars/VRonGitHub/RustCord?color=f0b232)](https://github.com/VRonGitHub/RustCord/stargazers)
+[![Release](https://img.shields.io/github/v/release/Runa-chama/RustCordRuna?label=release&color=5865F2)](https://github.com/Runa-chama/RustCordRuna/releases)
+[![Downloads](https://img.shields.io/github/downloads/Runa-chama/RustCordRuna/total?color=3ba55c)](https://github.com/Runa-chama/RustCordRuna/releases)
+[![Stars](https://img.shields.io/github/stars/Runa-chama/RustCordRuna?color=f0b232)](https://github.com/Runa-chama/RustCordRuna/stargazers)
 ![Rust](https://img.shields.io/badge/rust-1.92%2B-dea584?logo=rust)
 ![UI](https://img.shields.io/badge/ui-egui%20%2F%20OpenGL-e67e22)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20(experimental)-0078d6)
@@ -36,7 +36,7 @@ No Electron, no browser engine: one small program that looks and feels like Disc
 <a id="downloads"></a>
 ## 📦 Downloads
 
-Everything is on the [Releases](https://github.com/VRonGitHub/RustCord/releases) page.
+Everything is on the [Releases](https://github.com/Runa-chama/RustCordRuna/releases) page.
 
 **Windows:** run **`RustCordSetup-<version>.exe`**. Windows 10 (1903 or newer) or Windows 11; no
 administrator rights needed.
@@ -62,7 +62,7 @@ administrator rights needed.
 - RustCord has a notification-area icon, and closing the window leaves it running there, as
   Discord does (turn that off in System → General → Minimize RustCord to System Tray). KDE, XFCE
   and Cinnamon show the icon out of the box; on GNOME, install the AppIndicator extension first.
-- New on Linux, so please [report problems](https://github.com/VRonGitHub/RustCord/issues).
+- New on Linux, so please [report problems](https://github.com/Runa-chama/RustCordRuna/issues).
   Check your download with `sha256sum -c RustCord-<version>-linux-x86_64.tar.gz.sha256`.
 
 **macOS (experimental):** download **`RustCord-<version>-macos-universal.dmg`**, open it and drag
@@ -77,7 +77,7 @@ RustCord into Applications. One app for Apple Silicon and Intel Macs, macOS 11 o
   sharing, video attachments, desktop notifications and spell checking are Windows-only for
   now. The camera is experimental on macOS: turn it on in **Settings → Experimental → Cameras
   on macOS** (macOS asks for camera access the first time).
-- New on macOS, so please [report problems](https://github.com/VRonGitHub/RustCord/issues).
+- New on macOS, so please [report problems](https://github.com/Runa-chama/RustCordRuna/issues).
   Check your download with `shasum -a 256 -c RustCord-<version>-macos-universal.dmg.sha256`.
 
 <a id="highlights"></a>
@@ -165,7 +165,7 @@ winget install -e --id NASM.NASM
 **2. Get the code and run it:**
 
 ```powershell
-git clone https://github.com/VRonGitHub/RustCord.git
+git clone https://github.com/Runa-chama/RustCordRuna.git
 cd RustCord
 cargo run --release -- --demo   # demo with simulated servers, no account needed
 cargo run --release             # log in with your Discord account
@@ -258,7 +258,7 @@ GitHub uses for the releases, and starts the app on a Mac to check it.
 - **Out of disk space**: the build fills `target` (about 2 GB for a release build; debug builds and tests add their own). `cargo clean`
   empties it.
 
-Still stuck? [Report it](https://github.com/VRonGitHub/RustCord/issues/new?template=bug_report.yml)
+Still stuck? [Report it](https://github.com/Runa-chama/RustCordRuna/issues/new?template=bug_report.yml)
 (area "Building from source") with the end of the build's output.
 
 </details>
@@ -550,20 +550,20 @@ icons and behaviour are taken from Discord's web client and rebuilt natively.
 ## 🤝 Contributing
 
 Bug reports, ideas and pull requests are welcome: open an
-[issue](https://github.com/VRonGitHub/RustCord/issues) to start. Before a pull request, please
+[issue](https://github.com/Runa-chama/RustCordRuna/issues) to start. Before a pull request, please
 run `cargo test --workspace` and `cargo clippy --workspace`. By contributing you agree that your
 contribution is released under the project's licence.
 
-Found a security problem? Please [report it privately](https://github.com/VRonGitHub/RustCord/security/advisories/new)
+Found a security problem? Please [report it privately](https://github.com/Runa-chama/RustCordRuna/security/advisories/new)
 instead of opening an issue (see [SECURITY.md](SECURITY.md)).
 
 ## ⭐ Star History
 
-<a href="https://star-history.com/#VRonGitHub/RustCord&Date">
+<a href="https://star-history.com/#Runa-chama/RustCordRuna&Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=VRonGitHub/RustCord&type=Date&theme=dark">
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=VRonGitHub/RustCord&type=Date">
-    <img alt="Star history of RustCord" src="https://api.star-history.com/svg?repos=VRonGitHub/RustCord&type=Date">
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Runa-chama/RustCordRuna&type=Date&theme=dark">
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=Runa-chama/RustCordRuna&type=Date">
+    <img alt="Star history of RustCord" src="https://api.star-history.com/svg?repos=Runa-chama/RustCordRuna&type=Date">
   </picture>
 </a>
 

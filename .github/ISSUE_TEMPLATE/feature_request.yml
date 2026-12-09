@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Please [search the open issues](https://github.com/VRonGitHub/RustCord/issues) first, in case someone has asked already. If so, a 👍 on that issue helps more than a new one.
+        Please [search the open issues](https://github.com/Runa-chama/RustCordRuna/issues) first, in case someone has asked already. If so, a 👍 on that issue helps more than a new one.
 
   - type: dropdown
     id: kind

@@ -9,15 +9,15 @@ private form in [SECURITY.md](SECURITY.md), never into a public issue.
 
 ## Ways to help
 
-- **Report a bug** with the [bug report form](https://github.com/VRonGitHub/RustCord/issues/new?template=bug_report.yml).
+- **Report a bug** with the [bug report form](https://github.com/Runa-chama/RustCordRuna/issues/new?template=bug_report.yml).
   The log file it asks for helps the most.
 - **Point out a difference from Discord.** Anything that looks or behaves differently from
   Discord's web client is a bug too. A screenshot of both side by side is the best report.
-- **Ask for a feature** with the [feature request form](https://github.com/VRonGitHub/RustCord/issues/new?template=feature_request.yml).
+- **Ask for a feature** with the [feature request form](https://github.com/Runa-chama/RustCordRuna/issues/new?template=feature_request.yml).
   Search the open issues first: a 👍 on an existing one helps more than a new one.
 - **Fix something.** Issues labelled
-  [good first issue](https://github.com/VRonGitHub/RustCord/labels/good%20first%20issue) and
-  [help wanted](https://github.com/VRonGitHub/RustCord/labels/help%20wanted) are a good start.
+  [good first issue](https://github.com/Runa-chama/RustCordRuna/labels/good%20first%20issue) and
+  [help wanted](https://github.com/Runa-chama/RustCordRuna/labels/help%20wanted) are a good start.
 - **Port a Vencord plugin** to [Rencord](#rencord-plugins).
 
 For anything big, such as a new feature, a new dependency or a change across many files, open an

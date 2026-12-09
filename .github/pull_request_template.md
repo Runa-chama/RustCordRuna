@@ -19,4 +19,4 @@ Could it cost RAM or CPU? Numbers before and after (Settings → Performance →
 - [ ] No leftover debug code, commented-out code, personal paths or private data
 - [ ] RustCord's own text calls it "RustCord", not "we" or "our"
 - [ ] New Rencord plugins are off by default and added to the README's plugin table
-- [ ] I agree that this contribution is released under the project's licence (see [CONTRIBUTING.md](https://github.com/VRonGitHub/RustCord/blob/main/CONTRIBUTING.md#licence))
+- [ ] I agree that this contribution is released under the project's licence (see [CONTRIBUTING.md](https://github.com/Runa-chama/RustCordRuna/blob/main/CONTRIBUTING.md#licence))
