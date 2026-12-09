@@ -688,7 +688,7 @@ struct ThemeFont {
     /// Bumped with each new chosen-font request; an older lookup's answer is dropped.
     chosen_generation: u64,
     /// The font the user picked for Japanese characters ("" for RustCord's
-    /// own, the per-language CJK fallbacks), asked after the interface font.
+    /// own, the per-language CJK fallbacks), asked after the alphanumeric font.
     chosen_japanese: Option<crate::system_fonts::Family>,
     /// The family name asked for, so a repeated pick is a no-op.
     chosen_japanese_name: String,
@@ -795,7 +795,7 @@ pub fn font_family_list() -> Option<Vec<String>> {
 }
 
 /// Applies the three fonts the user picked (`""` for RustCord's own): the
-/// interface (Latin/UI) font, the Japanese font asked after it, and the code
+/// alphanumeric font, the Japanese font asked after it, and the code
 /// font for code blocks and inline code. Looking a family up reads the PC's
 /// font files, so it runs on its own thread, like the theme's font does.
 pub fn set_chosen_fonts(ctx: &egui::Context, latin: &str, japanese: &str, code: &str) {
@@ -1548,9 +1548,11 @@ fn add_theme_fonts(fonts: &mut FontDefinitions, theme: &ThemeFont) {
 /// The fonts the user picked, in front of even the theme's, in each weight and
 /// style RustCord draws (the nearest face the font has, as a browser picks
 /// it); the characters they lack still come from the fonts after them. The
-/// interface (Latin/UI) font comes first, then the Japanese font (so Latin
-/// letters take the interface font's glyphs and Japanese characters the
-/// Japanese font's), then the theme's and the system fallbacks.
+/// alphanumeric font is filtered to everything but Japanese and the Japanese
+/// font to Japanese only, so a mixed run ("あいうえおabcd12") takes its
+/// Japanese characters from the Japanese font and its alphanumeric ones from
+/// the alphanumeric font, whichever of the two also has the other's glyphs.
+/// Then the theme's and the system fallbacks.
 fn add_chosen_fonts(fonts: &mut FontDefinitions, theme: &ThemeFont) {
     // Each picked family, with the egui families and weights/styles to add it
     // to: the six proportional ones for the interface and Japanese fonts, the
@@ -1579,20 +1581,22 @@ fn add_chosen_fonts(fonts: &mut FontDefinitions, theme: &ThemeFont) {
                         return key;
                     }
                     data.index = face.index;
-                    fonts.font_data.insert(key.clone(), data);
+                    // Everything but Japanese: Japanese characters fall
+                    // through to the Japanese font (see `japanese`).
+                    fonts.font_data.insert(key.clone(), data.only(not_japanese));
                 }
                 fonts.families.entry(egui_family.clone()).or_default().insert(0, key.clone());
                 key
             })
             .collect()
     };
-    // The interface font first, so it sits in front of everything.
+    // The alphanumeric font first, so it sits in front of everything.
     if let Some(family) = theme.chosen.as_ref() {
         register(fonts, family, &proportional, "chosen");
     }
     // The Japanese font next: in front of the theme's fallbacks, but behind
-    // the interface font (egui takes each character from the first family
-    // that has it, so Latin letters stay on the interface font).
+    // the alphanumeric font; the `only` filters keep each to its own script
+    // (egui takes each character from the first font that accepts it).
     if let Some(family) = theme.chosen_japanese.as_ref() {
         for (egui_family, weight, italic) in &proportional {
             let face = family.nearest(*weight, *italic);
@@ -1604,13 +1608,13 @@ fn add_chosen_fonts(fonts: &mut FontDefinitions, theme: &ThemeFont) {
                     continue;
                 }
                 data.index = face.index;
-                fonts.font_data.insert(key.clone(), data);
+                fonts.font_data.insert(key.clone(), data.only(japanese));
             }
             let family_list = fonts.families.entry(egui_family.clone()).or_default();
-            // Right after this family's interface face (or at the front when
-            // no interface font is picked), so Latin letters keep the
-            // interface font's glyphs and Japanese characters get the
-            // Japanese font's.
+            // Right after this family's alphanumeric face (or at the front
+            // when no alphanumeric font is picked). The filters, not the
+            // order, are what keep Latin letters off it and Japanese
+            // characters on it.
             let latin_key = format!("chosen:{}#{}", face.path.display(), face.index);
             let at = family_list.iter().position(|k| k == &latin_key).map_or(0, |i| i + 1);
             family_list.insert(at.min(family_list.len()), key);
@@ -1697,6 +1701,37 @@ mod chosen_font_tests {
     }
 
     #[test]
+    fn chosen_fonts_are_filtered_to_their_own_script() {
+        // The mix "あいうえおabcd12": Japanese characters to the Japanese
+        // font, the rest to the alphanumeric one, whichever also has the
+        // other's glyphs.
+        for c in "あいうえお漢字カタカナ、。ー".chars() {
+            assert!(japanese(c) && !not_japanese(c), "{c:?}");
+        }
+        assert!(japanese('ｱ') && japanese('ｲ'), "halfwidth kana");
+        for c in "abcd12Ａ１".chars() {
+            assert!(!japanese(c) && not_japanese(c), "{c:?}");
+        }
+        let weights = &[(400u16, false)];
+        let mut theme = ThemeFont::default();
+        theme.chosen = Some(family("Latin", weights));
+        theme.chosen_japanese = Some(family("Japanese", weights));
+        let mut fonts = FontDefinitions::default();
+        add_chosen_fonts(&mut fonts, &theme);
+        let accepts = |fonts: &FontDefinitions, key: &str, c: char| fonts.font_data[key].only.map_or(false, |f| f(c));
+        let latin = "chosen:C:\\Windows\\Fonts\\arial.ttf#0";
+        assert!(accepts(&fonts, latin, 'a') && !accepts(&fonts, latin, 'あ'), "{latin}");
+        let jp = "chosen-jp:C:\\Windows\\Fonts\\arial.ttf#0";
+        assert!(accepts(&fonts, jp, 'あ') && !accepts(&fonts, jp, 'a'), "{jp}");
+        // The code font keeps serving code as a whole, filter or not.
+        let mut theme = ThemeFont::default();
+        theme.chosen_code = Some(family("Code", weights));
+        let mut fonts = FontDefinitions::default();
+        add_chosen_fonts(&mut fonts, &theme);
+        assert_eq!(fonts.font_data["chosen-code:C:\\Windows\\Fonts\\arial.ttf#0"].only, None);
+    }
+
+    #[test]
     fn code_font_goes_in_front_of_the_monospace_family() {
         let code = family("Code", &[(400, false)]);
         let mut theme = ThemeFont::default();
@@ -1717,6 +1752,32 @@ mod chosen_font_tests {
 /// Arial, for Hebrew and Arabic only (see `install_fonts`).
 #[cfg(windows)]
 const ARIAL_RTL: &str = "arial-rtl";
+
+/// Japanese script: hiragana, katakana (halfwidth included), kanji and
+/// CJK punctuation. Fullwidth Latin/digits (`Ａ`, `１`) are not here: they
+/// count as alphanumeric, for the alphanumeric font.
+fn japanese(c: char) -> bool {
+    matches!(c as u32,
+        0x3000..=0x303F
+        | 0x3040..=0x30FF
+        | 0x3190..=0x32FF
+        | 0x31F0..=0x31FF
+        | 0x3400..=0x4DBF
+        | 0x4E00..=0x9FFF
+        | 0xF900..=0xFAFF
+        | 0xFF66..=0xFF9F
+        | 0x1AFF0..=0x1B16F
+        | 0x20000..=0x2A6DF
+        | 0x2A700..=0x2CEAF
+        | 0x2CEB0..=0x2EBEF
+        | 0x30000..=0x3134F)
+}
+
+/// Everything but Japanese (see `japanese`): what the alphanumeric font
+/// serves, so Japanese characters fall through to the Japanese font.
+fn not_japanese(c: char) -> bool {
+    !japanese(c)
+}
 
 /// Thai letters, vowels, tone marks and digits.
 fn thai(c: char) -> bool {
