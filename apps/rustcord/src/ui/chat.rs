@@ -3209,7 +3209,7 @@ impl RustCord {
             if edited || m.meta.deleted || m.meta.failed {
                 ui.horizontal(|ui| {
                     if edited {
-                        self.edited_label(ui, m);
+                        self.edited_label(ui, m, actions);
                     }
                     if m.meta.deleted {
                         ui.label(RichText::new(crate::i18n::tr("(deleted)")).size(10.5).color(t.danger));
@@ -3608,16 +3608,34 @@ impl RustCord {
             .unwrap_or_else(|| "unknown-user".into())
     }
 
-    /// Discord's "(edited)" mark; with MessageLogger's earlier versions on hover.
-    fn edited_label(&self, ui: &mut Ui, m: &Message) {
-        let r = ui.label(RichText::new("(edited)").size(10.5).color(self.theme.text_muted));
-        if !m.meta.edits_inline && !m.meta.edit_history.is_empty() {
-            r.on_hover_ui(|ui| {
-                ui.label(RichText::new(crate::i18n::tr("Previous versions (MessageLogger)")).strong());
-                for past in &m.meta.edit_history {
-                    ui.label(&past.content);
-                }
+    /// Discord's "(edited)" mark; clicking it shows the edit history
+    /// (MessageLogger's earlier versions), whatever the inline setting.
+    fn edited_label(&self, ui: &mut Ui, m: &Message, actions: &mut Vec<UiAction>) {
+        let t = &self.theme;
+        let id = egui::Id::new(("edited_history", m.channel_id.0, m.id.0));
+        let r = ui.label(RichText::new("(edited)").size(10.5).color(t.text_muted))
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .interact(egui::Sense::click());
+        if r.clicked() {
+            ui.memory_mut(|mem| mem.toggle_popup(id));
+        }
+        if ui.memory(|mem| mem.is_popup_open(id)) {
+            let area = egui::Area::new(id).order(Order::Foreground).fixed_pos(r.rect.left_bottom()).constrain(true).show(ui.ctx(), |ui| {
+                super::ctx_menu_frame(t).show(ui, |ui| {
+                    ui.set_width(360.0);
+                    ui.set_max_width(420.0);
+                    ui.label(RichText::new(crate::i18n::tr("Previous versions (MessageLogger)")).strong());
+                    for past in &m.meta.edit_history {
+                        self.render_markdown(ui, m, &past.content, t.text_normal, false, actions);
+                        if let Some(ts) = &past.timestamp {
+                            ui.label(RichText::new(super::format_timestamp(ts)).size(11.0).color(t.text_muted));
+                        }
+                    }
+                });
             });
+            if !r.clicked() && (area.response.clicked_elsewhere() || ui.input(|i| i.key_pressed(Key::Escape))) {
+                ui.memory_mut(|mem| mem.close_popup());
+            }
         }
     }
 
@@ -3821,7 +3839,7 @@ impl RustCord {
             // Discord's "(edited)": after the message's last line of text.
             if self.edited_suffix.take() {
                 ui.add_space(4.0);
-                self.edited_label(ui, m);
+                self.edited_label(ui, m, actions);
             }
         });
         // More than one row: the text wrapped (an embed then takes its full width).

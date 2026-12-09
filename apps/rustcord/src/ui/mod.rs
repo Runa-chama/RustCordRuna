@@ -673,6 +673,7 @@ pub fn sticker_animation() -> u8 {
 }
 /// Settings → Language & Time → 24-hour clock.
 pub static HOUR24: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static SHOW_SECONDS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Accessibility choices read all over the UI (set by `features::apply_prefs`).
 pub static CHAT_TEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(16.0f32.to_bits());
 pub static GROUP_SPACING: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(16.0f32.to_bits());
@@ -731,9 +732,19 @@ fn hour24() -> bool {
     HOUR24.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Clock format for message times: "06:53 pm" or "18:53".
+fn show_seconds() -> bool {
+    SHOW_SECONDS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Clock format for message times: "06:53 pm" or "18:53" (with seconds when enabled).
 pub fn time_fmt() -> &'static str {
-    if hour24() {
+    if show_seconds() {
+        if hour24() {
+            "%H:%M:%S"
+        } else {
+            "%-I:%M:%S %p"
+        }
+    } else if hour24() {
         "%H:%M"
     } else {
         // Discord's: "5:51 PM", not "05:51 pm".

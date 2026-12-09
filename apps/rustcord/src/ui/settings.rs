@@ -604,7 +604,7 @@ const NAV: &[(&str, &[Page])] = &[
         "Experience",
         &[
             page(SettingsTab::VoiceVideo, "Voice & Video", "voice", &["Voice", "Camera", "Streaming", "Sounds", "Soundboard", "Advanced"]),
-            page(SettingsTab::Appearance, "Appearance", "appearance", &["Theme", "App Icon", "Messages", "Chat Box", "Typing Effects", "Search", "Streamer Mode"]),
+            page(SettingsTab::Appearance, "Appearance", "appearance", &["Theme", "Font", "App Icon", "Messages", "Chat Box", "Typing Effects", "Search", "Streamer Mode"]),
             page(SettingsTab::Accessibility, "Accessibility", "accessibility", &["Text Readability", "Visual Density", "Colour & Contrast", "Reduced Motion", "Audio & Screen Reader"]),
             page(SettingsTab::System, "System", "system", SYSTEM_SECTIONS),
             page(SettingsTab::Language, "Language & Time", "language", &[]),
@@ -2477,10 +2477,53 @@ impl RustCord {
             self.go_settings(SettingsTab::Accessibility);
         }
 
-        section(ui, t, 1, "App Icon");
+        section(ui, t, 1, "Font");
+        note(ui, t, "Draw RustCord's interface in a font installed on this PC. A theme's fonts still fill in the characters it lacks.");
+        let list = crate::style::font_family_list();
+        let mut pick: Option<String> = None;
+        match list {
+            None => {
+                ui.scope(|ui| {
+                    ui.spacing_mut().button_padding = vec2(12.0, 10.0);
+                    crate::ui::select::Select::from_id_salt("settings_font").width(ui.available_width()).selected_text(crate::i18n::tr("Loading fonts…")).show_ui(ui, |ui| {
+                        crate::ui::select::note(ui, "Loading fonts…");
+                    });
+                });
+            }
+            Some(families) => {
+                // Current display name.
+                let current = self.prefs.interface_font.clone();
+                let selected_text = if current.is_empty() {
+                    crate::i18n::tr("RustCord's font").to_string()
+                } else {
+                    families.iter().find(|f| f.eq_ignore_ascii_case(&current)).cloned().unwrap_or_else(|| current.clone())
+                };
+                ui.scope(|ui| {
+                    ui.spacing_mut().button_padding = vec2(12.0, 10.0);
+                    crate::ui::select::Select::from_id_salt("settings_font").width(ui.available_width()).selected_text(RichText::new(selected_text).size(16.0)).show_ui(ui, |ui| {
+                        if crate::ui::select::option(ui, current.is_empty(), crate::i18n::tr("RustCord's font")).clicked() {
+                            pick = Some(String::new());
+                        }
+                        for f in families.iter() {
+                            let sel = f.eq_ignore_ascii_case(&current);
+                            if crate::ui::select::option(ui, sel, f.clone()).clicked() && !sel {
+                                pick = Some(f.clone());
+                            }
+                        }
+                    });
+                });
+            }
+        }
+        if let Some(p) = pick {
+            self.prefs.interface_font = p;
+            self.save_prefs();
+            crate::style::set_chosen_font(ui.ctx(), &self.prefs.interface_font);
+        }
+
+        section(ui, t, 2, "App Icon");
         note(ui, t, "RustCord has one app icon.");
 
-        section(ui, t, 2, "Messages");
+        section(ui, t, 3, "Messages");
         subheading(ui, t, "Show images, videos and lolcats...");
         if ready {
             self.discord_toggle(ui, t, "inline_embed_media", "When posted as links to chat", "", false, true);
@@ -2522,7 +2565,7 @@ impl RustCord {
             ui.data_mut(|d| d.insert_temp(jump_id(), 1usize));
         }
 
-        section(ui, t, 3, "Chat Box");
+        section(ui, t, 4, "Chat Box");
         locked_row(ui, t, "Preview emojis, mentions and markdown syntax as you type", "", Locked::Always);
         if ready {
             self.discord_toggle(ui, t, "convert_emoticons", "Automatically convert emoticons in your messages to emojis", "For example, when you type :) Discord will convert it to 🙂", false, true);
@@ -2538,13 +2581,13 @@ impl RustCord {
             self.save_prefs();
         }
 
-        section(ui, t, 4, "Typing Effects");
+        section(ui, t, 5, "Typing Effects");
         self.typing_effects(ui, t);
 
-        section(ui, t, 5, "Search");
+        section(ui, t, 6, "Search");
         self.proto_toggle(ui, t, &[6, 36], "By default, search across all my DMs", "In Discord's official apps, search all your DMs instead of only the selected one.", false, false, true);
 
-        section(ui, t, 6, "Streamer Mode");
+        section(ui, t, 7, "Streamer Mode");
         let mut changed = false;
         if let Some(v) = toggle_row(ui, t, "Enable Streamer Mode", "Streamer Mode hides your personal info so others watching your stream can't see it.", self.prefs.streamer_mode) {
             self.prefs.streamer_mode = v;
@@ -2887,6 +2930,16 @@ impl RustCord {
                 self.prefs.hour24 = on;
                 self.save_prefs();
             }
+        }
+        if let Some(v) = toggle_row(ui, t, "Show seconds", "Include seconds in message and time labels.", self.prefs.show_seconds) {
+            self.prefs.show_seconds = v;
+            crate::ui::SHOW_SECONDS.store(v, std::sync::atomic::Ordering::Relaxed);
+            self.save_prefs();
+        }
+        if let Some(v) = toggle_row(ui, t, "Show seconds", "Include seconds in message and time labels.", self.prefs.show_seconds) {
+            self.prefs.show_seconds = v;
+            crate::ui::SHOW_SECONDS.store(v, std::sync::atomic::Ordering::Relaxed);
+            self.save_prefs();
         }
     }
 

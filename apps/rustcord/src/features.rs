@@ -400,6 +400,8 @@ pub struct LocalPrefs {
     pub zoom: f32,
     pub reduced_motion: bool,
     pub hour24: bool,
+    /// Whether message times include seconds.
+    pub show_seconds: bool,
     /// Server list + channel list width (Discord: 375 by default, dragged
     /// between 264 and 432).
     pub sidebar_width: f32,
@@ -452,6 +454,9 @@ pub struct LocalPrefs {
     pub theme_follow_device: bool,
     /// The theme to go back to in dark mode while following Windows.
     pub theme_dark: String,
+    /// The font family RustCord's interface is drawn in ("" = RustCord's
+    /// own font, gg sans).
+    pub interface_font: String,
     /// Write the theme you pick to your Discord account too.
     pub sync_theme: bool,
     /// A send button in the message box.
@@ -587,6 +592,8 @@ impl Default for LocalPrefs {
             muted_cues: Vec::new(),
             theme_follow_device: false,
             theme_dark: String::new(),
+            show_seconds: false,
+            interface_font: String::new(),
             sync_theme: true,
             send_button: false,
             streamer_mode: false,
@@ -789,6 +796,7 @@ pub fn apply_prefs(prefs: &LocalPrefs) {
     crate::ui::LEGACY_INPUT.store(prefs.legacy_chat_input, Relaxed);
     crate::diagnostics::set_debug(prefs.debug_logging);
     crate::ui::HOUR24.store(prefs.hour24, Relaxed);
+    crate::ui::SHOW_SECONDS.store(prefs.show_seconds, Relaxed);
     crate::spellcheck::ENABLED.store(prefs.spellcheck, Relaxed);
     crate::ui::STICKER_ANIM.store(prefs.animate_stickers.min(2), Relaxed);
 }

@@ -147,6 +147,25 @@ struct Installed {
     families: Vec<String>,
 }
 
+/// The family names installed on this PC, deduplicated ignoring case and
+/// sorted that way.
+///
+/// Reading the font folders is heavy (every font file is mapped and read for
+/// its name tables), so call this from a background thread.
+pub fn installed_families() -> Vec<String> {
+    use std::collections::HashMap;
+    // The name as it was first read; later spellings of the same family are dropped.
+    let mut seen: HashMap<String, String> = HashMap::new();
+    for installed in scan(&font_dirs()) {
+        for name in installed.families {
+            seen.entry(name.to_ascii_lowercase()).or_insert(name);
+        }
+    }
+    let mut names: Vec<String> = seen.into_values().collect();
+    names.sort_by_key(|n| n.to_ascii_lowercase());
+    names
+}
+
 /// Where fonts are installed: for everyone, for this user, and RustCord's
 /// own `fonts` folder.
 fn font_dirs() -> Vec<PathBuf> {

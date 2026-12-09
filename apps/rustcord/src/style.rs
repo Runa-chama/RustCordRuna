@@ -2,7 +2,7 @@
 
 use eframe::egui::{self, Color32, FontData, FontDefinitions, FontFamily, Rounding, Stroke, Visuals};
 use rencord::theme::Palette;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 #[derive(Clone, Debug)]
 pub struct Theme {
@@ -680,6 +680,13 @@ struct ThemeFont {
     generation: u64,
     text: Option<crate::system_fonts::Family>,
     code: Option<crate::system_fonts::Family>,
+    /// The font the user picked in the settings ("" for RustCord's own),
+    /// kept across theme changes.
+    chosen: Option<crate::system_fonts::Family>,
+    /// The family name asked for, so a repeated pick is a no-op.
+    chosen_name: String,
+    /// Bumped with each new chosen-font request; an older lookup's answer is dropped.
+    chosen_generation: u64,
     /// For the theme settings.
     status: Option<String>,
 }
@@ -747,6 +754,75 @@ pub fn use_theme_fonts(ctx: &egui::Context, asked: &rencord::theme::Fonts) {
 /// What the theme's font lookup found, for the theme settings.
 pub fn theme_font_status() -> Option<String> {
     theme_font().as_ref().and_then(|s| s.status.clone())
+}
+
+/// The font families installed on this PC, for the font settings' list.
+/// None while the background scan hasn't finished yet.
+pub fn font_family_list() -> Option<Vec<String>> {
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<Option<Vec<String>>>> = std::sync::OnceLock::new();
+    static SCANNING: AtomicBool = AtomicBool::new(false);
+    let cache = CACHE.get_or_init(Default::default);
+    let cached = cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+    if cached.is_some() || SCANNING.load(Ordering::Relaxed) {
+        return cached;
+    }
+    // One scan for the whole run (the settings call this every frame).
+    SCANNING.store(true, Ordering::Relaxed);
+    let spawned = std::thread::Builder::new().name("font-list".into()).spawn(move || {
+        let families = crate::system_fonts::installed_families();
+        log::info!("fonts: {} families installed on this PC", families.len());
+        *cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(families);
+    });
+    if let Err(e) = spawned {
+        log::warn!("fonts: couldn't scan for the installed fonts: {e}");
+        SCANNING.store(false, Ordering::Relaxed);
+    }
+    None
+}
+
+/// Applies the font the user picked (`""` for RustCord's own) to the whole
+/// interface. Looking a family up reads the PC's font files, so it runs on
+/// its own thread, like the theme's font does.
+pub fn set_chosen_font(ctx: &egui::Context, name: &str) {
+    let mut guard = theme_font();
+    let state = guard.get_or_insert_with(ThemeFont::default);
+    if state.chosen_name.eq_ignore_ascii_case(name) {
+        return;
+    }
+    state.chosen_name = name.to_string();
+    let had_font = state.chosen.is_some();
+    state.chosen = None;
+    if name.is_empty() {
+        if had_font {
+            install_font_definitions(ctx, state);
+        }
+        return;
+    }
+    state.chosen_generation += 1;
+    let (generation, ctx) = (state.chosen_generation, ctx.clone());
+    let name = state.chosen_name.clone();
+    drop(guard);
+    let spawned = std::thread::Builder::new().name("chosen-font".into()).spawn(move || {
+        use crate::system_fonts::{Found, Lookup, Use};
+        let started = std::time::Instant::now();
+        let mut fonts = Lookup::new();
+        let found = fonts.find(&[name.clone()], Use::Text);
+        let mut guard = theme_font();
+        let Some(state) = guard.as_mut().filter(|s| s.chosen_generation == generation) else { return };
+        match found {
+            Found::Family(f) => {
+                log::info!("chosen font: {} ({} ms)", f.name, started.elapsed().as_millis());
+                state.chosen = Some(f);
+                install_font_definitions(&ctx, state);
+                ctx.request_repaint();
+            }
+            Found::Missing => log::info!("chosen font: {} isn't installed on this PC, so RustCord's is used", name),
+            Found::Default => log::info!("chosen font: {} is RustCord's own", name),
+        }
+    });
+    if let Err(e) = spawned {
+        log::warn!("chosen font: couldn't look for it: {e}");
+    }
 }
 
 /// Windows' font folder, `%SystemRoot%\Fonts` (Windows needn't be on C:).
@@ -1337,6 +1413,7 @@ fn font_definitions(theme: &ThemeFont, language: Option<Cjk>) -> FontDefinitions
     fonts.families.insert(FontFamily::Name(ITALIC.into()), italic);
     fonts.families.insert(FontFamily::Name(STRONG_ITALIC.into()), strong_italic.clone());
     add_theme_fonts(&mut fonts, theme);
+    add_chosen_font(&mut fonts, theme);
 
     // Discord's display face for badge names ("ABC Ginto Discord Nord": Bold,
     // Bold Italic and Black Italic), falling back to gg sans in the same style.
@@ -1408,6 +1485,34 @@ fn add_theme_fonts(fonts: &mut FontDefinitions, theme: &ThemeFont) {
             }
             fonts.families.entry(egui_family.clone()).or_default().insert(0, key);
         }
+    }
+}
+
+/// The font the user picked, in front of even the theme's, in each weight and
+/// style RustCord draws (the nearest face the font has, as a browser picks
+/// it); the characters it lacks still come from the fonts after it.
+fn add_chosen_font(fonts: &mut FontDefinitions, theme: &ThemeFont) {
+    let Some(family) = theme.chosen.as_ref() else { return };
+    for (egui_family, weight, italic) in [
+        (FontFamily::Proportional, 400, false),
+        (FontFamily::Name(MEDIUM.into()), 500, false),
+        (FontFamily::Name(BOLD.into()), 600, false),
+        (FontFamily::Name(STRONG.into()), 700, false),
+        (FontFamily::Name(ITALIC.into()), 400, true),
+        (FontFamily::Name(STRONG_ITALIC.into()), 700, true),
+    ] {
+        let face = family.nearest(weight, italic);
+        let key = format!("chosen:{}#{}", face.path.display(), face.index);
+        if !fonts.font_data.contains_key(&key) {
+            let Some(mut data) = font_file(&face.path) else { continue };
+            // (egui can't draw a face it can't read: it would panic.)
+            if ttf_parser::Face::parse(&data.font, face.index).is_err() {
+                continue;
+            }
+            data.index = face.index;
+            fonts.font_data.insert(key.clone(), data);
+        }
+        fonts.families.entry(egui_family.clone()).or_default().insert(0, key);
     }
 }
 
