@@ -1939,7 +1939,10 @@ impl RustCord {
                 let name = member.as_ref().and_then(|m| m.nick.as_deref()).unwrap_or(user.display_name());
                 let hint = if replying { crate::i18n::trf("Reply to {name}'s status", &[("name", &name)]) } else { crate::i18n::trf("Message @{name}", &[("name", &name)]) };
                 let focused = ui.memory(|m| m.has_focus(id));
-                let enter = focused && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Enter));
+                let enter = focused && {
+                    let converting = crate::ime::composing(ui);
+                    ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Enter)) && !converting
+                };
                 // Discord's box, 8 px corners: black 12 % inside a 1 px edge
                 // (46 px), or white 12 % without one on a profile theme
                 // (44 px). The text is 15 px inside, the emoji button 12.
@@ -3939,7 +3942,15 @@ impl RustCord {
                 ui.add_space(6.0);
                 let r = ui.add(TextEdit::singleline(&mut query).hint_text(crate::i18n::tr("Where would you like to go?")).desired_width(f32::INFINITY).font(FontId::proportional(18.0)).margin(vec2(10.0, 10.0)));
                 r.request_focus();
-                if ui.input(|i| i.key_pressed(Key::Enter)) && !items.is_empty() {
+                // An Enter belonging to an IME conversion only confirms the
+                // conversion; do not pick the first switcher result from it.
+                let converting = ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Ime(_))));
+                if converting {
+                    ui.input_mut(|i| {
+                        i.consume_key(egui::Modifiers::NONE, Key::Enter);
+                    });
+                }
+                if !converting && ui.input(|i| i.key_pressed(Key::Enter)) && !items.is_empty() {
                     chosen = Some(0);
                 }
                 ui.add_space(8.0);

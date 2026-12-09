@@ -5,6 +5,7 @@ mod app;
 mod cache;
 mod clipboard;
 mod i18n;
+mod ime;
 mod quest_video;
 mod registry;
 mod rpc;

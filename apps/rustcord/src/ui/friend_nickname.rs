@@ -75,7 +75,18 @@ impl RustCord {
         if ctx.cumulative_pass_nr() <= dialog.opened + 1 {
             ctx.memory_mut(|m| m.request_focus(save_id));
         }
-        let enter = ctx.input(|i| i.key_pressed(Key::Enter));
+        // An Enter belonging to an IME conversion only confirms the
+        // conversion; do not save the nickname from it. Consume it so the
+        // field does not also act on it.
+        let converting = ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Ime(_))));
+        let enter = if converting {
+            ctx.input_mut(|i| {
+                i.consume_key(egui::Modifiers::NONE, Key::Enter);
+            });
+            false
+        } else {
+            ctx.input(|i| i.key_pressed(Key::Enter))
+        };
         let mut close = ctx.input(|i| i.key_pressed(Key::Escape));
         let mut save = enter && ctx.memory(|m| m.has_focus(save_id));
         close |= super::guild_pages::modal_frame(ctx, &t, "friend_nickname", W, |ui| {

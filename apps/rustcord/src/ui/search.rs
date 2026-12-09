@@ -321,11 +321,14 @@ impl RustCord {
         if !s.open || s.len == 0 || !ctx.memory(|m| m.has_focus(box_id)) {
             return None;
         }
+        // An Enter that belongs to an IME conversion must not pick a
+        // suggestion; consume it so the search box does not act on it.
+        let converting = ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Ime(_))));
         let (down, up, enter, tab) = ctx.input_mut(|i| {
             (
                 i.consume_key(Modifiers::NONE, Key::ArrowDown),
                 i.consume_key(Modifiers::NONE, Key::ArrowUp),
-                s.highlight.is_some() && i.consume_key(Modifiers::NONE, Key::Enter),
+                s.highlight.is_some() && i.consume_key(Modifiers::NONE, Key::Enter) && !converting,
                 i.consume_key(Modifiers::NONE, Key::Tab),
             )
         });

@@ -665,7 +665,17 @@ impl RustCord {
                     if button(ui, cancel, "cancel", "Cancel", false, t.header_primary, true) {
                         close = true;
                     }
-                    let enter = ui.input(|i| i.key_pressed(Key::Enter)) && ready;
+                    // An Enter belonging to an IME conversion only confirms
+                    // the conversion; do not save the tag from it.
+                    let converting = ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Ime(_))));
+                    let enter = (if converting {
+                        ui.input_mut(|i| {
+                            i.consume_key(egui::Modifiers::NONE, Key::Enter);
+                        });
+                        false
+                    } else {
+                        ui.input(|i| i.key_pressed(Key::Enter))
+                    }) && ready;
                     if button(ui, save, "save", if busy { "Saving…" } else { "Save" }, true, Color32::WHITE, ready) || enter {
                         acts.push(Act::SaveForumTag);
                     }

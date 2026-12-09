@@ -1075,7 +1075,10 @@ impl RustCord {
             }
             ui.add_space(20.0);
             let id = egui::Id::new("new_thread_message");
-            let enter = ui.memory(|m| m.has_focus(id)) && ui.input_mut(|i| !i.modifiers.shift && i.consume_key(egui::Modifiers::NONE, Key::Enter));
+            let enter = ui.memory(|m| m.has_focus(id)) && {
+                let converting = crate::ime::composing(ui);
+                ui.input_mut(|i| !i.modifiers.shift && i.consume_key(egui::Modifiers::NONE, Key::Enter)) && !converting
+            };
             Frame::none().fill(t.input_bg).rounding(8.0).stroke(Stroke::new(1.0_f32, t.border_subtle)).inner_margin(Margin::symmetric(12.0, 11.0)).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let r = ui.add(

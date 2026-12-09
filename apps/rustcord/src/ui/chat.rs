@@ -3071,7 +3071,12 @@ impl RustCord {
         if let Some(es) = editing.as_mut().filter(|e| e.msg == m.id) {
             let id = egui::Id::new(("edit", m.id.0));
             let has_focus = ui.memory(|mem| mem.has_focus(id));
-            let save = has_focus && ui.input_mut(|i| !i.modifiers.shift && i.consume_key(Modifiers::NONE, Key::Enter));
+            // An Enter in a frame with IME traffic only confirms the
+            // conversion; the key is still consumed so no new line lands.
+            let save = has_focus && {
+                let converting = crate::ime::composing(ui);
+                ui.input_mut(|i| !i.modifiers.shift && i.consume_key(Modifiers::NONE, Key::Enter)) && !converting
+            };
             let mut cancel = ui.input(|i| i.key_pressed(Key::Escape));
             Frame::none()
                 .fill(t.input_bg)
@@ -3895,6 +3900,9 @@ impl RustCord {
             d.starts_with('/') && self.slash_listing(d) && self.compose.command.is_none() && self.compose.apps_dismissed.as_ref().map_or(true, |(c, x)| *c != ch || x != d)
         };
         if focused && listing {
+            // An Enter or Tab in a frame with IME traffic only serves the
+            // conversion: it's still consumed, but it mustn't pick anything.
+            let converting = crate::ime::composing(ui);
             ui.input_mut(|i| {
                 if i.consume_key(Modifiers::NONE, Key::ArrowDown) {
                     self.compose.apps_nav += 1;
@@ -3904,7 +3912,7 @@ impl RustCord {
                     self.compose.apps_nav -= 1;
                     self.compose.apps_scroll = true;
                 }
-                if i.consume_key(Modifiers::NONE, Key::Tab) || i.consume_key(Modifiers::NONE, Key::Enter) {
+                if (i.consume_key(Modifiers::NONE, Key::Tab) || i.consume_key(Modifiers::NONE, Key::Enter)) && !converting {
                     self.compose.apps_pick = true;
                 }
             });
@@ -3915,11 +3923,18 @@ impl RustCord {
         }
         // Shift + Enter is a new line (egui's `consume_key` ignores an extra
         // Shift, so it has to be ruled out here).
-        let send = focused && ui.input_mut(|i| !i.modifiers.shift && i.consume_key(Modifiers::NONE, Key::Enter));
+        // Enter while the IME is converting only confirms the conversion; the
+        // key is still consumed, so it can't add a new line either.
+        let send = focused && {
+            let converting = crate::ime::composing(ui);
+            ui.input_mut(|i| !i.modifiers.shift && i.consume_key(Modifiers::NONE, Key::Enter)) && !converting
+        };
         // Appearance → Chat Box → "Show send message button".
         let mut send_clicked = false;
         // (With the right-click menu open, Escape just closes the menu.)
-        if focused && self.compose.text_menu.is_none() && ui.input(|i| i.key_pressed(Key::Escape)) {
+        // (During an IME conversion, Escape cancels the conversion only,
+        // not the reply bar and not the channel's unread state.)
+        if focused && self.compose.text_menu.is_none() && !crate::ime::composing(ui) && ui.input(|i| i.key_pressed(Key::Escape)) {
             if self.reply.is_some() {
                 cancel_reply = true;
             } else if self.new_since.is_some_and(|n| n.channel == ch) || self.unread_marker.contains_key(&ch) {

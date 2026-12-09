@@ -369,6 +369,8 @@ impl RustCord {
         if self.compose.mention_rows == 0 {
             return false;
         }
+        // An Enter/Tab belonging to an IME conversion only confirms it; do not pick the highlighted mention.
+        let converting = crate::ime::composing(ui);
         let start = m.start;
         ui.input_mut(|i| {
             if i.consume_key(egui::Modifiers::NONE, Key::ArrowDown) {
@@ -377,7 +379,7 @@ impl RustCord {
             if i.consume_key(egui::Modifiers::NONE, Key::ArrowUp) {
                 self.compose.mention_nav -= 1;
             }
-            if i.consume_key(egui::Modifiers::NONE, Key::Tab) || i.consume_key(egui::Modifiers::NONE, Key::Enter) {
+            if (i.consume_key(egui::Modifiers::NONE, Key::Tab) || i.consume_key(egui::Modifiers::NONE, Key::Enter)) && !converting {
                 self.compose.mention_pick = true;
             }
             if i.consume_key(egui::Modifiers::NONE, Key::Escape) {
