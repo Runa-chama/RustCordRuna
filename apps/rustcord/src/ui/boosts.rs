@@ -1504,7 +1504,7 @@ impl RustCord {
                             egui::Image::new(url.as_str()).texture_options(super::SMOOTH).rounding(rounding).show_loading_spinner(false).paint_at(ui, img);
                         }
                         if c.beta {
-                            let g = p.layout_no_wrap("BETA".into(), strong(12.0), Color32::WHITE);
+                            let g = p.layout_no_wrap(crate::i18n::tr("BETA").into(), strong(12.0), Color32::WHITE);
                             let chip = Rect::from_min_size(pos2(r.right() - 13.0 - g.size().x - 12.0, r.top() + 13.0), vec2(g.size().x + 12.0, 16.0));
                             p.rect_filled(chip, 8.0, BRAND);
                             p.galley(pos2(chip.left() + 6.0, chip.center().y - g.size().y / 2.0), g, Color32::WHITE);

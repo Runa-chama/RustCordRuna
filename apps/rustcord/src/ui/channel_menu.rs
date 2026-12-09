@@ -93,9 +93,9 @@ impl RustCord {
         rows.push(Row::Item { glyph: None, label: crate::i18n::tr("Mark As Read").into(), sub: None, act: ChannelAct::MarkRead, danger: false, enabled: unread });
         rows.push(Row::Sep);
         if has(permissions::CREATE_INSTANT_INVITE) {
-            rows.push(item(None, if voice { "Invite to Voice" } else { "Invite to Channel" }, ChannelAct::Invite));
+            rows.push(item(None, if voice { crate::i18n::tr("Invite to Voice") } else { crate::i18n::tr("Invite to Channel") }, ChannelAct::Invite));
         }
-        rows.push(item(None, "Copy Link", ChannelAct::CopyLink));
+        rows.push(item(None, crate::i18n::tr("Copy Link"), ChannelAct::CopyLink));
         rows.push(Row::Sep);
         if voice {
             rows.push(item(None, crate::i18n::tr("Open Chat"), ChannelAct::OpenChat));
@@ -108,13 +108,13 @@ impl RustCord {
         }
         if has(permissions::MANAGE_CHANNELS) {
             rows.push(Row::Sep);
-            rows.push(item(None, "Edit Channel", ChannelAct::Edit));
+            rows.push(item(None, crate::i18n::tr("Edit Channel"), ChannelAct::Edit));
             let kind = if voice { 2 } else { 0 };
             rows.push(item(None, crate::i18n::tr(if voice { "Create Voice Channel" } else { "Create Text Channel" }), ChannelAct::Create(kind)));
-            rows.push(Row::Item { glyph: None, label: "Delete Channel".into(), sub: None, act: ChannelAct::Delete, danger: true, enabled: true });
+            rows.push(Row::Item { glyph: None, label: crate::i18n::tr("Delete Channel").into(), sub: None, act: ChannelAct::Delete, danger: true, enabled: true });
         }
         rows.push(Row::Sep);
-        rows.push(item(Some(icon::ID), "Copy Channel ID", ChannelAct::CopyId));
+        rows.push(item(Some(icon::ID), crate::i18n::tr("Copy Channel ID"), ChannelAct::CopyId));
         Some(rows)
     }
 

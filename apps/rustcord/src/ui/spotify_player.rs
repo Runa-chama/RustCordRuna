@@ -193,7 +193,7 @@ impl RustCord {
         clip.text(pos2(text_left, art.top() + 30.0), Align2::LEFT_CENTER, sub, FontId::proportional(12.0), t.text_muted);
         if let Some(link) = &p.link {
             let title = Rect::from_min_max(pos2(text_left, art.top()), pos2(text_right, art.top() + 22.0));
-            if ui.interact(title, egui::Id::new("spotify_title"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Open in Spotify").clicked() {
+            if ui.interact(title, egui::Id::new("spotify_title"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(crate::i18n::tr("Open in Spotify")).clicked() {
                 ui.ctx().open_url(egui::OpenUrl::new_tab(link));
             }
         }
@@ -355,8 +355,8 @@ impl RustCord {
         let logo = Rect::from_center_size(pos2(rect.left() + 24.0, rect.center().y), vec2(24.0, 24.0));
         egui::Image::new(super::add_server::tinted_svg("sp-logo", SPOTIFY, GREEN)).paint_at(ui, logo);
         let (title, sub) = match (&sp.error, sp.asked) {
-            (Some(e), _) => ("Spotify", e.clone()),
-            (None, None) => ("Spotify", crate::i18n::tr("Connecting…").to_string()),
+            (Some(e), _) => (crate::i18n::tr("Spotify"), e.clone()),
+            (None, None) => (crate::i18n::tr("Spotify"), crate::i18n::tr("Connecting…").to_string()),
             (None, Some(_)) => (crate::i18n::tr("Nothing playing"), crate::i18n::tr("Play something in Spotify.").to_string()),
         };
         let pc = sp.devices.iter().find(|d| d.kind.eq_ignore_ascii_case("computer")).cloned();

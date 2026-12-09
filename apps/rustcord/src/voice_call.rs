@@ -1202,7 +1202,7 @@ impl RustCord {
         if !iso_on {
             ui.painter().line_segment([iso.center() + vec2(-8.0, -8.0), iso.center() + vec2(8.0, 8.0)], Stroke::new(2.0_f32, ic));
         }
-        let tip = if iso_on { "Voice Isolation: on (click for Studio, no processing)" } else { "Voice Isolation: off (click to cut background noise)" };
+        let tip = if iso_on { crate::i18n::tr("Voice Isolation: on (click for Studio, no processing)") } else { crate::i18n::tr("Voice Isolation: off (click to cut background noise)") };
         if iresp.on_hover_text(tip).clicked() {
             self.voice_ui.set_voice_isolation(!iso_on);
         }
@@ -1218,7 +1218,7 @@ impl RustCord {
         }
         if let Some(time) = call_time {
             let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), CALL_TIMER_LINE), Sense::hover());
-            ui.painter().text(pos2(row.left() + 6.0, row.center().y), Align2::LEFT_CENTER, format!("Connected for {time}"), FontId::monospace(12.0), t.text_muted);
+            ui.painter().text(pos2(row.left() + 6.0, row.center().y), Align2::LEFT_CENTER, crate::i18n::trf("Connected for {time}", &[("time", &time)]), FontId::monospace(12.0), t.text_muted);
             ui.ctx().request_repaint_after(Duration::from_secs(1));
         }
         // Discord's row of call buttons under it: camera, Share Your Screen and the
@@ -1235,7 +1235,7 @@ impl RustCord {
         ui.painter().rect_stroke(cam, 8.0, Stroke::new(1.0_f32, rgba(151, 151, 159, 10)));
         let fg = if cam_on { Color32::WHITE } else if cam_ready { t.header_primary } else { t.text_muted };
         ui.painter().text(cam.center(), Align2::CENTER_CENTER, crate::camera::CAMERA, icon_font(18.0), fg);
-        let tip = if cam_on { "Turn Off Camera" } else if self.camera.pending { "Starting your camera…" } else if cam_ready { "Turn On Camera" } else { "Turn On Camera (once you're connected)" };
+        let tip = if cam_on { crate::i18n::tr("Turn Off Camera") } else if self.camera.pending { crate::i18n::tr("Starting your camera…") } else if cam_ready { crate::i18n::tr("Turn On Camera") } else { crate::i18n::tr("Turn On Camera (once you're connected)") };
         let camera_clicked = cr.on_hover_text(crate::i18n::tr(tip)).clicked() && cam_ready;
         let live = self.go_live.is_some();
         let can_share = live || self.can_go_live();
@@ -1246,7 +1246,7 @@ impl RustCord {
         ui.painter().rect_stroke(share, 8.0, Stroke::new(1.0_f32, rgba(151, 151, 159, 10)));
         let fg = if live { Color32::WHITE } else if can_share { t.header_primary } else { t.text_muted };
         ui.painter().text(share.center(), Align2::CENTER_CENTER, crate::golive::SCREEN, icon_font(18.0), fg);
-        let tip = if live { "Stop Streaming" } else if can_share { "Share Your Screen" } else { "Share Your Screen (once you're connected)" };
+        let tip = if live { crate::i18n::tr("Stop Streaming") } else if can_share { crate::i18n::tr("Share Your Screen") } else { crate::i18n::tr("Share Your Screen (once you're connected)") };
         let share_clicked = sr.on_hover_text(crate::i18n::tr(tip)).clicked();
         let sb = Rect::from_min_size(pos2(share.right() + 8.0, row.top()), vec2(w, 32.0));
         let br = ui.interact(sb, egui::Id::new("voice_panel_soundboard"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);

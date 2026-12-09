@@ -81,8 +81,8 @@ impl FileField {
             return;
         }
         if self.files.len() + paths.len() > self.max {
-            let n = if self.max == 1 { "1 file".to_string() } else { format!("{} files", self.max) };
-            self.error = Some(format!("Too many uploads! You can upload up to {n}."));
+            let n = if self.max == 1 { crate::i18n::tr("1 file").to_string() } else { crate::i18n::trf("{n} files", &[("n", &self.max)]) };
+            self.error = Some(crate::i18n::trf("Too many uploads! You can upload up to {n}.", &[("n", &n)]));
             return;
         }
         let allowed = |p: &PathBuf| {
@@ -90,7 +90,7 @@ impl FileField {
             self.exts.is_empty() || self.exts.iter().any(|e| name.ends_with(&format!(".{e}")))
         };
         if !paths.iter().all(allowed) {
-            self.error = Some(format!("Invalid file type. File must be {}.", self.types.as_deref().unwrap_or_default()));
+            self.error = Some(crate::i18n::trf("Invalid file type. File must be {types}.", &[("types", &self.types.as_deref().unwrap_or_default())]));
             return;
         }
         self.error = None;
@@ -101,14 +101,14 @@ impl FileField {
     fn subtitle(&self) -> String {
         let (min, max, size) = (self.min, self.max, &self.max_size);
         match &self.types {
-            Some(types) if min <= 1 && max == 1 => format!("Upload 1 {types} file under {size}."),
-            Some(types) if min <= 1 => format!("Upload up to {max} {types} files under {size}."),
-            Some(types) if min == max => format!("Upload {min} {types} files under {size}."),
-            Some(types) => format!("Upload {min}\u{2013}{max} {types} files under {size}."),
-            None if min > 1 && min == max => format!("Upload {min} files under {size}."),
-            None if min > 1 => format!("Upload {min}\u{2013}{max} files under {size}."),
-            None if max == 1 => format!("Upload a file under {size}."),
-            None => format!("Upload up to {max} files under {size}."),
+            Some(types) if min <= 1 && max == 1 => crate::i18n::trf("Upload 1 {types} file under {size}.", &[("types", types), ("size", size)]),
+            Some(types) if min <= 1 => crate::i18n::trf("Upload up to {max} {types} files under {size}.", &[("max", &max), ("types", types), ("size", size)]),
+            Some(types) if min == max => crate::i18n::trf("Upload {min} {types} files under {size}.", &[("min", &min), ("types", types), ("size", size)]),
+            Some(types) => crate::i18n::trf("Upload {min}\u{2013}{max} {types} files under {size}.", &[("min", &min), ("max", &max), ("types", types), ("size", size)]),
+            None if min > 1 && min == max => crate::i18n::trf("Upload {min} files under {size}.", &[("min", &min), ("size", size)]),
+            None if min > 1 => crate::i18n::trf("Upload {min}\u{2013}{max} files under {size}.", &[("min", &min), ("max", &max), ("size", size)]),
+            None if max == 1 => crate::i18n::trf("Upload a file under {size}.", &[("size", size)]),
+            None => crate::i18n::trf("Upload up to {max} files under {size}.", &[("max", &max), ("size", size)]),
         }
     }
 }
@@ -137,8 +137,8 @@ fn file_types(raw: &Value) -> (Vec<String>, Option<String>) {
     let named = match names.as_slice() {
         [] => None,
         [one] => Some(one.to_string()),
-        [a, b] => Some(format!("{a} or {b}")),
-        [rest @ .., last] => Some(format!("{}, or {last}", rest.join(", "))),
+        [a, b] => Some(crate::i18n::trf("{a} or {b}", &[("a", a), ("b", b)])),
+        [rest @ .., last] => Some(crate::i18n::trf("{list}, or {last}", &[("list", &rest.join(", ")), ("last", last)])),
     };
     (exts, named)
 }
@@ -730,7 +730,7 @@ fn files_ui(ui: &mut Ui, t: &Theme, index: usize, f: &mut FileField, busy: bool,
                 let w = ui.available_width();
                 ui.add_space(24.0);
                 let line = |ui: &mut Ui, text: &str, font: FontId, color: Color32| {
-                    let g = ui.painter().layout(text.to_string(), font, color, w - 24.0);
+                    let g = ui.painter().layout(crate::i18n::tr(text).to_string(), font, color, w - 24.0);
                     let (r, _) = ui.allocate_exact_size(vec2(w, g.size().y), Sense::hover());
                     ui.painter().galley(pos2(r.center().x - g.size().x / 2.0, r.top()), g, color);
                 };
@@ -753,8 +753,9 @@ fn files_ui(ui: &mut Ui, t: &Theme, index: usize, f: &mut FileField, busy: bool,
                     svg_icon(ui, "file-up", FILE_UP_SVG);
                     // "Drop files here or browse", "browse" opening the file dialog.
                     let font = FontId::proportional(16.0);
-                    let lead = ui.painter().layout_no_wrap(format!("Drop {} here or ", if f.max == 1 { "file" } else { "files" }), font.clone(), t.text_muted);
-                    let link = ui.painter().layout_no_wrap("browse".into(), font, t.text_link);
+                    let kind: &str = if f.max == 1 { crate::i18n::tr("file") } else { crate::i18n::tr("files") };
+                    let lead = ui.painter().layout_no_wrap(crate::i18n::trf("Drop {kind} here or ", &[("kind", &kind)]), font.clone(), t.text_muted);
+                    let link = ui.painter().layout_no_wrap(crate::i18n::tr("browse").into(), font, t.text_link);
                     let (r, _) = ui.allocate_exact_size(vec2(w, 20.0), Sense::hover());
                     let x = r.center().x - (lead.size().x + link.size().x) / 2.0;
                     let link_rect = Rect::from_min_size(pos2(x + lead.size().x, r.top()), link.size());
@@ -765,7 +766,7 @@ fn files_ui(ui: &mut Ui, t: &Theme, index: usize, f: &mut FileField, busy: bool,
                     ui.painter().galley(pos2(x, r.top()), lead, t.text_muted);
                     ui.painter().galley(link_rect.min, link, t.text_link);
                     if browse.on_hover_cursor(CursorIcon::PointingHand).clicked() {
-                        let mut dialog = rfd::FileDialog::new().set_title(if f.max == 1 { "Upload File" } else { "Upload Files" });
+                        let mut dialog = rfd::FileDialog::new().set_title(if f.max == 1 { crate::i18n::tr("Upload File") } else { crate::i18n::tr("Upload Files") });
                         if !f.exts.is_empty() {
                             dialog = dialog.add_filter(f.types.as_deref().unwrap_or("Files"), &f.exts);
                         }
@@ -808,7 +809,7 @@ fn file_chip(ui: &mut Ui, t: &Theme, r: Rect, id: egui::Id, path: &std::path::Pa
     let icon_rect = Rect::from_min_size(pos2(r.left() + 9.0, r.center().y - icon_size / 2.0), vec2(icon_size, icon_size));
     ui.painter().text(icon_rect.center(), Align2::CENTER_CENTER, icon::FILE, icon_font(icon_size * 0.8), t.interactive_normal);
     let font = medium(if large { 16.0 } else { 12.0 });
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Unknown file".into());
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| crate::i18n::tr("Unknown file").into());
     let x = icon_rect.right() + 12.0;
     let name = super::elide_text_emoji(ui, &name, &font, r.right() - 9.0 - x);
     super::paint_text_emoji(ui, &ui.painter_at(r), pos2(x, r.center().y), &name, font, t.header_primary);

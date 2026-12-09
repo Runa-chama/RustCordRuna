@@ -79,14 +79,14 @@ impl RustCord {
                     if online > 0 {
                         p.circle_filled(pos2(cx + 3.5, cy), 3.5, super::status_color("online"));
                         cx += 10.0;
-                        let g = p.layout_no_wrap(format!("{} Online", super::popups::group_digits(online)), crate::style::medium(12.0), t.text_muted);
+                        let g = p.layout_no_wrap(crate::i18n::trf("{n} Online", &[("n", &super::popups::group_digits(online))]), crate::style::medium(12.0), t.text_muted);
                         let w = g.size().x;
                         p.galley(pos2(cx, cy - g.size().y / 2.0), g, t.text_muted);
                         cx += w + 10.0;
                     }
                     p.circle_filled(pos2(cx + 3.5, cy), 3.5, t.text_muted);
                     cx += 10.0;
-                    let g = p.layout_no_wrap(format!("{} Members", super::popups::group_digits(total)), crate::style::medium(12.0), t.text_muted);
+                    let g = p.layout_no_wrap(crate::i18n::trf("{n} Members", &[("n", &super::popups::group_digits(total))]), crate::style::medium(12.0), t.text_muted);
                     p.galley(pos2(cx, cy - g.size().y / 2.0), g, t.text_muted);
                 }
             }
@@ -278,7 +278,12 @@ impl RustCord {
                                     return;
                                 }
                                 let n = threads.len();
-                                ui.label(bold(format!("{n} Active Thread{}", if n == 1 { "" } else { "s" })).size(12.0).color(t.text_muted));
+                                let label = if n == 1 {
+                                    crate::i18n::tr("1 Active Thread").to_string()
+                                } else {
+                                    crate::i18n::trf("{n} Active Threads", &[("n", &n)])
+                                };
+                                ui.label(bold(label).size(12.0).color(t.text_muted));
                                 ui.add_space(6.0);
                                 for (id, name) in &threads {
                                     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), super::dense(44.0)), Sense::click());
@@ -545,7 +550,7 @@ impl RustCord {
             _ => crate::i18n::tr("this conversation").into(),
         };
         let (title, subtitle, ok_label, ok_fill) = if pc.delete {
-            ("Delete Message", "Are you sure you want to delete this message?".to_string(), "Delete", Color32::from_rgb(210, 45, 57))
+            (crate::i18n::tr("Delete Message"), crate::i18n::tr("Are you sure you want to delete this message?").to_string(), crate::i18n::tr("Delete"), Color32::from_rgb(210, 45, 57))
         } else if pc.pin {
             (
                 crate::i18n::tr("Pin It. Pin It Good."),
@@ -686,7 +691,7 @@ impl RustCord {
                         let p = ui.painter();
                         let mid = head.top() + 16.0 + 17.0;
                         p.text(pos2(head.left() + 26.0, mid), Align2::CENTER_CENTER, icon::INBOX, icon_font(20.0), t.header_primary);
-                        p.text(pos2(head.left() + 44.0, mid), Align2::LEFT_CENTER, "Inbox", FontId::new(20.0, egui::FontFamily::Name(crate::style::BOLD.into())), t.header_primary);
+                        p.text(pos2(head.left() + 44.0, mid), Align2::LEFT_CENTER, crate::i18n::tr("Inbox"), FontId::new(20.0, egui::FontFamily::Name(crate::style::BOLD.into())), t.header_primary);
                         // The tab strip: Mentions is the one RustCord has.
                         let tab_font = FontId::new(14.0, egui::FontFamily::Name(crate::style::BOLD.into()));
                         let tab = Rect::from_min_size(pos2(head.left() + 16.0, head.bottom() - 20.0), vec2(105.6, 20.0));

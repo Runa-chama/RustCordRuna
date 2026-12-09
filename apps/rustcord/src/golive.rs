@@ -962,7 +962,7 @@ impl RustCord {
                 .show(ui, |ui| {
                     ui.set_width(256.0);
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("Streaming Now").font(FontId::new(13.0, egui::FontFamily::Name(crate::style::BOLD.into()))).color(t.header_secondary));
+                        ui.label(RichText::new(crate::i18n::tr("Streaming Now")).font(FontId::new(13.0, egui::FontFamily::Name(crate::style::BOLD.into()))).color(t.header_secondary));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let (r, _) = ui.allocate_exact_size(vec2(40.0, 18.0), Sense::hover());
                             paint_live(ui.painter(), r.left_center(), 11.0);
@@ -1209,7 +1209,7 @@ impl RustCord {
                             let enabled = chosen.is_some();
                             let b = ui.add_enabled(
                                 enabled,
-                                egui::Button::new(RichText::new("Go Live").font(FontId::new(14.0, egui::FontFamily::Name(crate::style::BOLD.into()))).color(Color32::WHITE))
+                                egui::Button::new(RichText::new(crate::i18n::tr("Go Live")).font(FontId::new(14.0, egui::FontFamily::Name(crate::style::BOLD.into()))).color(Color32::WHITE))
                                     .fill(t.accent)
                                     .rounding(8.0)
                                     .min_size(vec2(110.0, 38.0)),

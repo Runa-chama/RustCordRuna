@@ -171,7 +171,7 @@ impl RustCord {
             }
             match filter {
                 Filter::From | Filter::Mentions => {
-                    let id = self.search_user(ch, &v).ok_or_else(|| format!("Couldn't find anyone called \"{v}\"."))?;
+                    let id = self.search_user(ch, &v).ok_or_else(|| crate::i18n::trf("Couldn't find anyone called \"{v}\".", &[("v", &v)]))?;
                     if filter == Filter::From {
                         q.author_id.push(id);
                     } else {
@@ -181,15 +181,15 @@ impl RustCord {
                 Filter::In => {
                     let name = v.trim_start_matches('#');
                     let id = self.channel_pool(ch).into_iter().find(|c| c.name.as_deref().is_some_and(|n| same(n, name))).map(|c| c.id);
-                    q.channel_id.push(id.ok_or_else(|| format!("Couldn't find a channel called \"{name}\"."))?);
+                    q.channel_id.push(id.ok_or_else(|| crate::i18n::trf("Couldn't find a channel called \"{name}\".", &[("name", &name)]))?);
                 }
                 Filter::Has => {
                     let api = HAS.iter().find(|(typed, _)| same(typed, &v)).map(|(_, api)| api.to_string());
-                    q.has.push(api.ok_or_else(|| format!("has: can be {}.", HAS.map(|(t, _)| t).join(", ")))?);
+                    q.has.push(api.ok_or_else(|| crate::i18n::trf("has: can be {options}.", &[("options", &HAS.map(|(t, _)| t).join(", "))]))?);
                 }
                 Filter::Before | Filter::During | Filter::After => {
                     let today = chrono::Local::now().date_naive().format("%Y-%m-%d");
-                    let day = parse_date(&v).ok_or_else(|| format!("\"{v}\" isn't a date. Dates look like {today}."))?;
+                    let day = parse_date(&v).ok_or_else(|| crate::i18n::trf("\"{v}\" isn't a date. Dates look like {today}.", &[("v", &v), ("today", &today)]))?;
                     let (start, next) = (day_start(day), day.succ_opt().and_then(day_start));
                     // Several dates narrow it down, as on Discord.
                     let earlier = |a: Option<Id>, b: Option<Id>| a.into_iter().chain(b).min();
@@ -207,13 +207,13 @@ impl RustCord {
                     let pinned = match v.to_lowercase().as_str() {
                         "true" => true,
                         "false" => false,
-                        _ => return Err("pinned: is true or false.".into()),
+                        _ => return Err(crate::i18n::tr("pinned: is true or false.").into()),
                     };
                     // Discord keeps "true" if both are given.
                     q.pinned = Some(q.pinned.unwrap_or(false) || pinned);
                 }
                 Filter::AuthorType => {
-                    let kind = AUTHOR_TYPES.iter().find(|t| same(t, &v)).ok_or_else(|| "authorType: is user, bot or webhook.".to_string())?;
+                    let kind = AUTHOR_TYPES.iter().find(|t| same(t, &v)).ok_or_else(|| crate::i18n::tr("authorType: is user, bot or webhook.").to_string())?;
                     q.author_type.push(kind.to_string());
                 }
             }
@@ -407,7 +407,7 @@ impl RustCord {
                         // "Filters": 12 px semibold, 8 px in, 10 px above the rows.
                         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 23.0), Sense::hover());
                         let font = FontId::new(12.0, egui::FontFamily::Name(crate::style::BOLD.into()));
-                        ui.painter().text(pos2(r.left() + 8.0, r.top() + 15.0), Align2::LEFT_CENTER, "Filters", font, t.text_muted);
+                        ui.painter().text(pos2(r.left() + 8.0, r.top() + 15.0), Align2::LEFT_CENTER, crate::i18n::tr("Filters"), font, t.text_muted);
                         ui.add_space(2.0);
                     }
                     for (i, row) in rows.iter().enumerate() {
@@ -476,7 +476,7 @@ fn paint_row(ui: &egui::Ui, t: &crate::style::Theme, r: Rect, row: &Row) {
                 }
                 None => {}
             }
-            p.text(pos2(r.left() + 36.0, r.top() + 13.0), Align2::LEFT_CENTER, *title, medium.clone(), t.text_normal);
+            p.text(pos2(r.left() + 36.0, r.top() + 13.0), Align2::LEFT_CENTER, crate::i18n::tr(title), medium.clone(), t.text_normal);
             let mut x = r.left() + 36.0;
             if !key.is_empty() {
                 let g = p.layout_no_wrap(key.to_string(), semibold, t.text_muted);
@@ -484,7 +484,7 @@ fn paint_row(ui: &egui::Ui, t: &crate::style::Theme, r: Rect, row: &Row) {
                 p.galley(pos2(x, r.top() + 31.0 - g.size().y / 2.0), g, t.text_muted);
                 x += w + 4.0;
             }
-            p.text(pos2(x, r.top() + 31.0), Align2::LEFT_CENTER, *hint, medium, t.channel_default);
+            p.text(pos2(x, r.top() + 31.0), Align2::LEFT_CENTER, crate::i18n::tr(hint), medium, t.channel_default);
         }
         Row::User(u, nick) => {
             let av = Rect::from_center_size(pos2(r.left() + 20.0, r.center().y), vec2(24.0, 24.0));

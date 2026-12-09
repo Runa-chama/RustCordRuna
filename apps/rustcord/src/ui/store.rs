@@ -598,7 +598,7 @@ fn subscription_card(ui: &mut Ui, sub: Option<&Subscription>, w: f32) -> Option<
     match sub {
         Some(s) => {
             let plan = s.items.first().map_or("Nitro", |i| plan_name(i.plan_id.0));
-            ui.painter().text(pos2(x, rect.top() + 32.0), Align2::LEFT_CENTER, plan, strong(22.0), Color32::WHITE);
+            ui.painter().text(pos2(x, rect.top() + 32.0), Align2::LEFT_CENTER, crate::i18n::tr(plan), strong(22.0), Color32::WHITE);
             let end = s.current_period_end.as_deref().and_then(parse_time).map(|d| d.format("%Y/%m/%d").to_string());
             let line = match (s.canceled_at.is_some() || s.status == 3, end) {
                 (true, Some(d)) => crate::i18n::trf("Ends on {date}", &[("date", &d)]),
@@ -638,7 +638,7 @@ fn orbs_banner(ui: &mut Ui) -> Option<StoreAction> {
     }
     let x = rect.left() + 28.0;
     ui.painter().text(pos2(x, rect.top() + 48.0), Align2::LEFT_CENTER, crate::i18n::tr("INTRODUCING"), strong(30.0), Color32::WHITE);
-    ui.painter().text(pos2(x, rect.top() + 84.0), Align2::LEFT_CENTER, "DISCORD ORBS", strong(30.0), Color32::WHITE);
+    ui.painter().text(pos2(x, rect.top() + 84.0), Align2::LEFT_CENTER, crate::i18n::tr("DISCORD ORBS"), strong(30.0), Color32::WHITE);
     ui.painter().text(pos2(x, rect.top() + 116.0), Align2::LEFT_CENTER, crate::i18n::tr("Reward Your Play. Earn through Quests. Spend in the Shop."), FontId::proportional(14.0), crate::style::rgba(255, 255, 255, 220));
     let br = Rect::from_min_size(pos2(x, rect.top() + 136.0), vec2(150.0, 36.0));
     if button_at(ui, br, egui::Id::new("orbs_shop"), "Explore Orbs Shop", Color32::WHITE, Color32::from_gray(225), Color32::from_rgb(0x1e, 0x1f, 0x22)).clicked() {

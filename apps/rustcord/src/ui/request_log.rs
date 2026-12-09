@@ -57,7 +57,7 @@ fn ms(d: Duration) -> String {
 
 fn status_text(e: &Entry) -> (String, Color32) {
     match e.status {
-        None => ("ERR".into(), Color32::from_rgb(0xf2, 0x3f, 0x43)),
+        None => (crate::i18n::tr("ERR").to_string(), Color32::from_rgb(0xf2, 0x3f, 0x43)),
         Some(429) => ("429".into(), Color32::from_rgb(0xf2, 0x3f, 0x43)),
         Some(s) if s >= 400 => (s.to_string(), AMBER),
         Some(s) => (s.to_string(), GREEN),
@@ -176,7 +176,7 @@ impl RustCord {
         let mut clear = false;
         ui.horizontal(|ui| {
             ui.add(TextEdit::singleline(&mut st.filter).hint_text(crate::i18n::tr("Filter by method, path or status")).desired_width(260.0));
-            ui.checkbox(&mut st.api, "API");
+            ui.checkbox(&mut st.api, crate::i18n::tr("API"));
             ui.checkbox(&mut st.media, crate::i18n::tr("Pictures & media"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 clear = ui.button(crate::i18n::tr("Clear")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked();

@@ -687,6 +687,20 @@ struct ThemeFont {
     chosen_name: String,
     /// Bumped with each new chosen-font request; an older lookup's answer is dropped.
     chosen_generation: u64,
+    /// The font the user picked for Japanese characters ("" for RustCord's
+    /// own, the per-language CJK fallbacks), asked after the interface font.
+    chosen_japanese: Option<crate::system_fonts::Family>,
+    /// The family name asked for, so a repeated pick is a no-op.
+    chosen_japanese_name: String,
+    /// Bumped with each new request; an older lookup's answer is dropped.
+    chosen_japanese_generation: u64,
+    /// The font the user picked for code blocks and inline code ("" for
+    /// RustCord's own, gg mono / the theme's code font).
+    chosen_code: Option<crate::system_fonts::Family>,
+    /// The family name asked for, so a repeated pick is a no-op.
+    chosen_code_name: String,
+    /// Bumped with each new request; an older lookup's answer is dropped.
+    chosen_code_generation: u64,
     /// For the theme settings.
     status: Option<String>,
 }
@@ -717,7 +731,7 @@ pub fn use_theme_fonts(ctx: &egui::Context, asked: &rencord::theme::Fonts) {
         }
         return;
     }
-    state.status = Some(format!("Looking for {}…", asked.text.first().or(asked.code.first()).map_or("", String::as_str)));
+    state.status = Some(crate::i18n::trf("Looking for {name}…", &[("name", &asked.text.first().or(asked.code.first()).map_or("", String::as_str))]));
     let (generation, asked, ctx) = (state.generation, asked.clone(), ctx.clone());
     drop(guard);
     let spawned = std::thread::Builder::new().name("theme-font".into()).spawn(move || {
@@ -728,13 +742,13 @@ pub fn use_theme_fonts(ctx: &egui::Context, asked: &rencord::theme::Fonts) {
         let mut guard = theme_font();
         let Some(state) = guard.as_mut().filter(|s| s.generation == generation) else { return };
         let mut notes = Vec::new();
-        for (found, asked, role) in [(&text, &asked.text, "Font"), (&code, &asked.code, "Code font")] {
+        for (found, asked, role) in [(&text, &asked.text, crate::i18n::tr("Font")), (&code, &asked.code, crate::i18n::tr("Code font"))] {
             match found {
-                Found::Family(f) => notes.push(format!("{role}: {}", f.name)),
-                Found::Missing if asked.len() == 1 => notes.push(format!("{role}: {} isn't installed on this PC, so RustCord's is used", asked[0])),
-                Found::Missing => notes.push(format!("{role}: none of {} is installed on this PC, so RustCord's is used", asked.join(", "))),
+                Found::Family(f) => notes.push(crate::i18n::trf("{role}: {name}", &[("role", &role), ("name", &f.name)])),
+                Found::Missing if asked.len() == 1 => notes.push(crate::i18n::trf("{role}: {name} isn't installed on this PC, so RustCord's is used", &[("role", &role), ("name", &asked[0])])),
+                Found::Missing => notes.push(crate::i18n::trf("{role}: none of {names} is installed on this PC, so RustCord's is used", &[("role", &role), ("names", &asked.join(", "))])),
                 Found::Default if asked.is_empty() => {}
-                Found::Default => notes.push(format!("{role}: RustCord's")),
+                Found::Default => notes.push(crate::i18n::trf("{role}: RustCord's", &[("role", &role)])),
             }
         }
         log::info!("theme: {} ({} ms)", notes.join("; "), started.elapsed().as_millis());
@@ -780,48 +794,91 @@ pub fn font_family_list() -> Option<Vec<String>> {
     None
 }
 
-/// Applies the font the user picked (`""` for RustCord's own) to the whole
-/// interface. Looking a family up reads the PC's font files, so it runs on
-/// its own thread, like the theme's font does.
-pub fn set_chosen_font(ctx: &egui::Context, name: &str) {
+/// Applies the three fonts the user picked (`""` for RustCord's own): the
+/// interface (Latin/UI) font, the Japanese font asked after it, and the code
+/// font for code blocks and inline code. Looking a family up reads the PC's
+/// font files, so it runs on its own thread, like the theme's font does.
+pub fn set_chosen_fonts(ctx: &egui::Context, latin: &str, japanese: &str, code: &str) {
     let mut guard = theme_font();
     let state = guard.get_or_insert_with(ThemeFont::default);
-    if state.chosen_name.eq_ignore_ascii_case(name) {
+    let latin_changed = !state.chosen_name.eq_ignore_ascii_case(latin);
+    let japanese_changed = !state.chosen_japanese_name.eq_ignore_ascii_case(japanese);
+    let code_changed = !state.chosen_code_name.eq_ignore_ascii_case(code);
+    if !latin_changed && !japanese_changed && !code_changed {
         return;
     }
-    state.chosen_name = name.to_string();
-    let had_font = state.chosen.is_some();
-    state.chosen = None;
-    if name.is_empty() {
-        if had_font {
-            install_font_definitions(ctx, state);
+    // Each changed font: remember the new name, drop the old lookup, and set
+    // up a thread to find the new one ("" needs no lookup: RustCord's own).
+    let mut jobs: Vec<(&'static str, u64, String)> = Vec::new();
+    let mut cleared_to_default = false;
+    if latin_changed {
+        state.chosen_name = latin.to_string();
+        if state.chosen.take().is_some() {
+            cleared_to_default = true;
         }
-        return;
+        state.chosen_generation += 1;
+        jobs.push(("interface", state.chosen_generation, state.chosen_name.clone()));
     }
-    state.chosen_generation += 1;
-    let (generation, ctx) = (state.chosen_generation, ctx.clone());
-    let name = state.chosen_name.clone();
+    if japanese_changed {
+        state.chosen_japanese_name = japanese.to_string();
+        if state.chosen_japanese.take().is_some() {
+            cleared_to_default = true;
+        }
+        state.chosen_japanese_generation += 1;
+        jobs.push(("japanese", state.chosen_japanese_generation, state.chosen_japanese_name.clone()));
+    }
+    if code_changed {
+        state.chosen_code_name = code.to_string();
+        if state.chosen_code.take().is_some() {
+            cleared_to_default = true;
+        }
+        state.chosen_code_generation += 1;
+        jobs.push(("code", state.chosen_code_generation, state.chosen_code_name.clone()));
+    }
+    // A font cleared to RustCord's own is gone at once: rebuild now, so the
+    // fallbacks show while the other lookups (if any) are still running.
+    if cleared_to_default {
+        install_font_definitions(ctx, state);
+    }
+    let ctx = ctx.clone();
     drop(guard);
-    let spawned = std::thread::Builder::new().name("chosen-font".into()).spawn(move || {
-        use crate::system_fonts::{Found, Lookup, Use};
-        let started = std::time::Instant::now();
-        let mut fonts = Lookup::new();
-        let found = fonts.find(&[name.clone()], Use::Text);
-        let mut guard = theme_font();
-        let Some(state) = guard.as_mut().filter(|s| s.chosen_generation == generation) else { return };
-        match found {
-            Found::Family(f) => {
-                log::info!("chosen font: {} ({} ms)", f.name, started.elapsed().as_millis());
-                state.chosen = Some(f);
-                install_font_definitions(&ctx, state);
-                ctx.request_repaint();
-            }
-            Found::Missing => log::info!("chosen font: {} isn't installed on this PC, so RustCord's is used", name),
-            Found::Default => log::info!("chosen font: {} is RustCord's own", name),
+    for (role, generation, name) in jobs {
+        if name.is_empty() {
+            continue; // RustCord's own: nothing to look up.
         }
-    });
-    if let Err(e) = spawned {
-        log::warn!("chosen font: couldn't look for it: {e}");
+        let spawned = std::thread::Builder::new().name(format!("chosen-{role}-font")).spawn({
+            let ctx = ctx.clone();
+            move || {
+                use crate::system_fonts::{Found, Lookup, Use};
+                let started = std::time::Instant::now();
+                let mut fonts = Lookup::new();
+                let role_use = if role == "code" { Use::Code } else { Use::Text };
+                let found = fonts.find(&[name.clone()], role_use);
+                let mut guard = theme_font();
+                let Some(state) = guard.as_mut().filter(|s| match role {
+                    "interface" => s.chosen_generation == generation,
+                    "japanese" => s.chosen_japanese_generation == generation,
+                    _ => s.chosen_code_generation == generation,
+                }) else { return };
+                match found {
+                    Found::Family(f) => {
+                        log::info!("chosen {role} font: {} ({} ms)", f.name, started.elapsed().as_millis());
+                        match role {
+                            "interface" => state.chosen = Some(f),
+                            "japanese" => state.chosen_japanese = Some(f),
+                            _ => state.chosen_code = Some(f),
+                        }
+                        install_font_definitions(&ctx, state);
+                        ctx.request_repaint();
+                    }
+                    Found::Missing => log::info!("chosen {role} font: {name} isn't installed on this PC, so RustCord's is used"),
+                    Found::Default => log::info!("chosen {role} font: {name} is RustCord's own"),
+                }
+            }
+        });
+        if let Err(e) = spawned {
+            log::warn!("chosen {role} font: couldn't look for it: {e}");
+        }
     }
 }
 
@@ -1413,7 +1470,7 @@ fn font_definitions(theme: &ThemeFont, language: Option<Cjk>) -> FontDefinitions
     fonts.families.insert(FontFamily::Name(ITALIC.into()), italic);
     fonts.families.insert(FontFamily::Name(STRONG_ITALIC.into()), strong_italic.clone());
     add_theme_fonts(&mut fonts, theme);
-    add_chosen_font(&mut fonts, theme);
+    add_chosen_fonts(&mut fonts, theme);
 
     // Discord's display face for badge names ("ABC Ginto Discord Nord": Bold,
     // Bold Italic and Black Italic), falling back to gg sans in the same style.
@@ -1488,31 +1545,172 @@ fn add_theme_fonts(fonts: &mut FontDefinitions, theme: &ThemeFont) {
     }
 }
 
-/// The font the user picked, in front of even the theme's, in each weight and
+/// The fonts the user picked, in front of even the theme's, in each weight and
 /// style RustCord draws (the nearest face the font has, as a browser picks
-/// it); the characters it lacks still come from the fonts after it.
-fn add_chosen_font(fonts: &mut FontDefinitions, theme: &ThemeFont) {
-    let Some(family) = theme.chosen.as_ref() else { return };
-    for (egui_family, weight, italic) in [
+/// it); the characters they lack still come from the fonts after them. The
+/// interface (Latin/UI) font comes first, then the Japanese font (so Latin
+/// letters take the interface font's glyphs and Japanese characters the
+/// Japanese font's), then the theme's and the system fallbacks.
+fn add_chosen_fonts(fonts: &mut FontDefinitions, theme: &ThemeFont) {
+    // Each picked family, with the egui families and weights/styles to add it
+    // to: the six proportional ones for the interface and Japanese fonts, the
+    // monospace one for the code font.
+    let proportional = [
         (FontFamily::Proportional, 400, false),
         (FontFamily::Name(MEDIUM.into()), 500, false),
         (FontFamily::Name(BOLD.into()), 600, false),
         (FontFamily::Name(STRONG.into()), 700, false),
         (FontFamily::Name(ITALIC.into()), 400, true),
         (FontFamily::Name(STRONG_ITALIC.into()), 700, true),
-    ] {
-        let face = family.nearest(weight, italic);
-        let key = format!("chosen:{}#{}", face.path.display(), face.index);
+    ];
+    // Register one picked family's nearest face in each egui family, in front
+    // of what's already there (the theme's font and the system fallbacks).
+    // Returns each face's font-data key, so the Japanese font can be slotted
+    // in right after the interface one in the same egui family.
+    let register = |fonts: &mut FontDefinitions, family: &crate::system_fonts::Family, uses: &[(FontFamily, u16, bool)], prefix: &str| -> Vec<String> {
+        uses.iter()
+            .map(|(egui_family, weight, italic)| {
+                let face = family.nearest(*weight, *italic);
+                let key = format!("{prefix}:{}#{}", face.path.display(), face.index);
+                if !fonts.font_data.contains_key(&key) {
+                    let Some(mut data) = font_file(&face.path) else { return key };
+                    // (egui can't draw a face it can't read: it would panic.)
+                    if ttf_parser::Face::parse(&data.font, face.index).is_err() {
+                        return key;
+                    }
+                    data.index = face.index;
+                    fonts.font_data.insert(key.clone(), data);
+                }
+                fonts.families.entry(egui_family.clone()).or_default().insert(0, key.clone());
+                key
+            })
+            .collect()
+    };
+    // The interface font first, so it sits in front of everything.
+    if let Some(family) = theme.chosen.as_ref() {
+        register(fonts, family, &proportional, "chosen");
+    }
+    // The Japanese font next: in front of the theme's fallbacks, but behind
+    // the interface font (egui takes each character from the first family
+    // that has it, so Latin letters stay on the interface font).
+    if let Some(family) = theme.chosen_japanese.as_ref() {
+        for (egui_family, weight, italic) in &proportional {
+            let face = family.nearest(*weight, *italic);
+            let key = format!("chosen-jp:{}#{}", face.path.display(), face.index);
+            if !fonts.font_data.contains_key(&key) {
+                let Some(mut data) = font_file(&face.path) else { continue };
+                // (egui can't draw a face it can't read: it would panic.)
+                if ttf_parser::Face::parse(&data.font, face.index).is_err() {
+                    continue;
+                }
+                data.index = face.index;
+                fonts.font_data.insert(key.clone(), data);
+            }
+            let family_list = fonts.families.entry(egui_family.clone()).or_default();
+            // Right after this family's interface face (or at the front when
+            // no interface font is picked), so Latin letters keep the
+            // interface font's glyphs and Japanese characters get the
+            // Japanese font's.
+            let latin_key = format!("chosen:{}#{}", face.path.display(), face.index);
+            let at = family_list.iter().position(|k| k == &latin_key).map_or(0, |i| i + 1);
+            family_list.insert(at.min(family_list.len()), key);
+        }
+    }
+    // The code font in front of gg mono and the theme's code font, in the
+    // monospace family; the CJK fallbacks after it still fill in Japanese in
+    // code. (Nothing when no code font is picked: the theme's stands.)
+    if let Some(family) = theme.chosen_code.as_ref() {
+        let face = family.nearest(400, false);
+        let key = format!("chosen-code:{}#{}", face.path.display(), face.index);
         if !fonts.font_data.contains_key(&key) {
-            let Some(mut data) = font_file(&face.path) else { continue };
+            let Some(mut data) = font_file(&face.path) else { return };
             // (egui can't draw a face it can't read: it would panic.)
             if ttf_parser::Face::parse(&data.font, face.index).is_err() {
-                continue;
+                return;
             }
             data.index = face.index;
             fonts.font_data.insert(key.clone(), data);
         }
-        fonts.families.entry(egui_family.clone()).or_default().insert(0, key);
+        fonts.families.entry(FontFamily::Monospace).or_default().insert(0, key);
+    }
+}
+
+#[cfg(all(test, windows))]
+mod chosen_font_tests {
+    use super::*;
+
+    fn face(weight: u16, italic: bool) -> crate::system_fonts::Face {
+        // Real Windows font files, so `font_file` and ttf-parser both succeed.
+        let path = match (weight, italic) {
+            (_, true) => "C:\\Windows\\Fonts\\ariali.ttf",
+            (700, false) => "C:\\Windows\\Fonts\\arialbd.ttf",
+            _ => "C:\\Windows\\Fonts\\arial.ttf",
+        };
+        crate::system_fonts::Face { path: path.into(), index: 0, weight, italic }
+    }
+
+    fn family(name: &str, weights: &[(u16, bool)]) -> crate::system_fonts::Family {
+        crate::system_fonts::Family { name: name.into(), faces: weights.iter().map(|&(weight, italic)| face(weight, italic)).collect() }
+    }
+
+    #[test]
+    fn japanese_family_lands_right_after_the_interface_one() {
+        // One face per weight/style, so each egui family gets a distinct key.
+        let weights = &[(400u16, false), (500, false), (600, false), (700, false), (400, true), (700, true)];
+        let latin = family("Latin", weights);
+        let japanese = family("Japanese", weights);
+        let mut theme = ThemeFont::default();
+        theme.chosen = Some(latin);
+        theme.chosen_japanese = Some(japanese);
+        let mut fonts = FontDefinitions::default();
+        // A theme font and a fallback, as a real install has them.
+        fonts.families.entry(FontFamily::Proportional).or_default().push("gg-sans".into());
+        fonts.families.entry(FontFamily::Proportional).or_default().push("segoe-ui".into());
+        add_chosen_fonts(&mut fonts, &theme);
+        let list = fonts.families.get(&FontFamily::Proportional).unwrap();
+        // Interface first, Japanese right after it, then egui's defaults
+        // (Ubuntu-Light, NotoEmoji-Regular, emoji-icon-font) and the two
+        // pushed on top of them.
+        assert!(list[0].starts_with("chosen:"), "{list:?}");
+        assert!(list[1].starts_with("chosen-jp:"), "{list:?}");
+        assert_eq!(&list[2], "Ubuntu-Light");
+        assert_eq!(&list[3], "NotoEmoji-Regular");
+        assert_eq!(&list[4], "emoji-icon-font");
+        assert_eq!(&list[5], "gg-sans");
+        assert_eq!(&list[6], "segoe-ui");
+    }
+
+    #[test]
+    fn japanese_family_goes_to_the_front_without_an_interface_font() {
+        let japanese = family("Japanese", &[(400, false)]);
+        let mut theme = ThemeFont::default();
+        theme.chosen_japanese = Some(japanese);
+        let mut fonts = FontDefinitions::default();
+        fonts.families.entry(FontFamily::Proportional).or_default().push("gg-sans".into());
+        add_chosen_fonts(&mut fonts, &theme);
+        let list = fonts.families.get(&FontFamily::Proportional).unwrap();
+        assert!(list[0].starts_with("chosen-jp:"), "{list:?}");
+        assert_eq!(&list[1], "Ubuntu-Light");
+        assert_eq!(&list[2], "NotoEmoji-Regular");
+        assert_eq!(&list[3], "emoji-icon-font");
+        assert_eq!(&list[4], "gg-sans");
+    }
+
+    #[test]
+    fn code_font_goes_in_front_of_the_monospace_family() {
+        let code = family("Code", &[(400, false)]);
+        let mut theme = ThemeFont::default();
+        theme.chosen_code = Some(code);
+        let mut fonts = FontDefinitions::default();
+        fonts.families.entry(FontFamily::Monospace).or_default().push("gg-sans-mono".into());
+        add_chosen_fonts(&mut fonts, &theme);
+        let list = fonts.families.get(&FontFamily::Monospace).unwrap();
+        assert!(list[0].starts_with("chosen-code:"), "{list:?}");
+        assert_eq!(&list[1], "Hack");
+        assert_eq!(&list[2], "Ubuntu-Light");
+        assert_eq!(&list[3], "NotoEmoji-Regular");
+        assert_eq!(&list[4], "emoji-icon-font");
+        assert_eq!(&list[5], "gg-sans-mono");
     }
 }
 

@@ -100,14 +100,14 @@ pub fn add_edit_menu() {
     let Some(bar) = NSApplication::sharedApplication(mtm).mainMenu() else { return };
     let edit = NSMenu::initWithTitle(NSMenu::alloc(mtm), &NSString::from_str("Edit"));
     let items = [
-        Some(("Undo", sel!(undo:), "z")),
+        Some((crate::i18n::tr("Undo"), sel!(undo:), "z")),
         // An upper-case key means Shift too.
-        Some(("Redo", sel!(redo:), "Z")),
+        Some((crate::i18n::tr("Redo"), sel!(redo:), "Z")),
         None,
-        Some(("Cut", sel!(cut:), "x")),
-        Some(("Copy", sel!(copy:), "c")),
-        Some(("Paste", sel!(paste:), "v")),
-        Some(("Select All", sel!(selectAll:), "a")),
+        Some((crate::i18n::tr("Cut"), sel!(cut:), "x")),
+        Some((crate::i18n::tr("Copy"), sel!(copy:), "c")),
+        Some((crate::i18n::tr("Paste"), sel!(paste:), "v")),
+        Some((crate::i18n::tr("Select All"), sel!(selectAll:), "a")),
     ];
     for item in items {
         let item = match item {
@@ -714,7 +714,7 @@ mod win {
 
     unsafe fn show_menu(hwnd: HWND) {
         let menu = CreatePopupMenu();
-        let items: [(usize, &str); 5] = [(ID_OPEN, "Open"), (ID_ABOUT, "About"), (ID_RESET, "Reset RustCord"), (ID_RESTART, "Restart"), (ID_QUIT, "Quit")];
+        let items: [(usize, &str); 5] = [(ID_OPEN, crate::i18n::tr("Open")), (ID_ABOUT, crate::i18n::tr("About")), (ID_RESET, crate::i18n::tr("Reset RustCord")), (ID_RESTART, crate::i18n::tr("Restart")), (ID_QUIT, crate::i18n::tr("Quit"))];
         for (id, label) in items {
             if id == ID_RESTART {
                 AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());

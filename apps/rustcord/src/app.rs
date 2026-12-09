@@ -97,7 +97,6 @@ const CREDENTIAL_STORE: &str = if cfg!(windows) {
 };
 
 /// Why a plain-http theme isn't loaded: anyone on the network could swap it.
-const THEME_HTTPS_ONLY: &str = "Themes load over https:// only (a plain http:// link could be changed on its way to you).";
 
 /// A place in the app, for back / forward.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -612,7 +611,7 @@ impl RustCord {
         crate::features::apply_zoom(&cc.egui_ctx, prefs.zoom);
         crate::features::own_zoom_keys(&cc.egui_ctx);
         crate::features::apply_prefs(&prefs);
-        crate::style::set_chosen_font(&cc.egui_ctx, &prefs.interface_font);
+        crate::style::set_chosen_fonts(&cc.egui_ctx, &prefs.interface_font, &prefs.interface_font_japanese, &prefs.code_font);
         // Kept from the last run, like Discord's MediaEngineStore.
         let (self_mute, self_deaf) = (prefs.self_mute, prefs.self_deaf);
         let Launch { accounts, session } = launch;
@@ -919,13 +918,13 @@ impl RustCord {
     /// Save a login as the active account, and say so when the system won't
     /// keep it: otherwise the next start just asks for a login again (#62).
     fn keep_login(&mut self, id: Id, token: &str) {
-        const NOT_KEPT: &str = if cfg!(target_os = "linux") {
-            "RustCord couldn't save your login, so you'll have to log in again next time. Turn on your desktop's keyring (KDE Wallet or GNOME Keyring) to keep it."
+        let not_kept: &str = if cfg!(target_os = "linux") {
+            crate::i18n::tr("RustCord couldn't save your login, so you'll have to log in again next time. Turn on your desktop's keyring (KDE Wallet or GNOME Keyring) to keep it.")
         } else {
-            "RustCord couldn't save your login in the system's credential store, so you'll have to log in again next time."
+            crate::i18n::tr("RustCord couldn't save your login in the system's credential store, so you'll have to log in again next time.")
         };
-        if !self.accounts.add(id, token) && !self.toasts.iter().any(|t| t.text == NOT_KEPT) {
-            self.toast(NOT_KEPT, true);
+        if !self.accounts.add(id, token) && !self.toasts.iter().any(|t| t.text == not_kept) {
+            self.toast(not_kept, true);
         }
     }
 
@@ -3363,7 +3362,7 @@ impl RustCord {
                 self.apply_theme();
             }
             Some(src) if src.starts_with("http://") => {
-                self.theme_status = THEME_HTTPS_ONLY.into();
+                self.theme_status = crate::i18n::tr("Themes load over https:// only (a plain http:// link could be changed on its way to you).").into();
                 self.apply_theme();
             }
             Some(src) => self.load_theme_file(&src),
@@ -3377,7 +3376,7 @@ impl RustCord {
             return;
         }
         if src.starts_with("http://") {
-            self.theme_status = THEME_HTTPS_ONLY.into();
+            self.theme_status = crate::i18n::tr("Themes load over https:// only (a plain http:// link could be changed on its way to you).").into();
             return;
         }
         self.rencord.theme.source = Some(src.clone());

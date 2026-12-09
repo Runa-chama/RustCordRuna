@@ -457,6 +457,12 @@ pub struct LocalPrefs {
     /// The font family RustCord's interface is drawn in ("" = RustCord's
     /// own font, gg sans).
     pub interface_font: String,
+    /// The font family Japanese characters are drawn in ("" = RustCord's
+    /// own, the per-language CJK fallbacks), asked after the interface font.
+    pub interface_font_japanese: String,
+    /// The font family code blocks and inline code are drawn in ("" =
+    /// RustCord's own, gg mono / the theme's code font).
+    pub code_font: String,
     /// Write the theme you pick to your Discord account too.
     pub sync_theme: bool,
     /// A send button in the message box.
@@ -594,6 +600,8 @@ impl Default for LocalPrefs {
             theme_dark: String::new(),
             show_seconds: false,
             interface_font: String::new(),
+            interface_font_japanese: String::new(),
+            code_font: String::new(),
             sync_theme: true,
             send_button: false,
             streamer_mode: false,

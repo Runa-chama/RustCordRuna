@@ -3896,7 +3896,7 @@ fn display_tab(ui: &mut Ui, t: &Theme, d: &mut RoleDraft, hex: &mut String) {
     });
     ui.add_space(12.0);
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Hex").color(t.text_muted));
+        ui.label(RichText::new(tr("Hex")).color(t.text_muted));
         if input(ui, t, egui::Id::new("ss_role_hex"), hex, "#99AAB5", 1, 7, 120.0).changed() {
             if let Some(c) = parse_hex(hex) {
                 d.color = c;
@@ -3935,7 +3935,7 @@ fn perms_tab(ui: &mut Ui, t: &Theme, perms: &mut u64, search: &mut String, grant
         }
         any = true;
         ui.add_space(24.0);
-        ui.label(bold(group.to_uppercase()).size(12.0).color(t.header_secondary));
+        ui.label(bold(tr(group).to_uppercase()).size(12.0).color(t.header_secondary));
         ui.add_space(12.0);
         for d in rows {
             let mut on = *perms & d.bit != 0;

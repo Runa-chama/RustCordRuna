@@ -84,7 +84,7 @@ impl RustCord {
                 ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
                 // Header: title and ✕.
                 let (head, _) = ui.allocate_exact_size(vec2(size.x, 56.0), Sense::hover());
-                ui.painter().text(pos2(head.left() + 16.0, head.center().y), Align2::LEFT_CENTER, "Reactions", FontId::new(20.0, egui::FontFamily::Name(crate::style::BOLD.into())), t.header_primary);
+                ui.painter().text(pos2(head.left() + 16.0, head.center().y), Align2::LEFT_CENTER, crate::i18n::tr("Reactions"), FontId::new(20.0, egui::FontFamily::Name(crate::style::BOLD.into())), t.header_primary);
                 let x = Rect::from_center_size(pos2(head.right() - 28.0, head.center().y), vec2(32.0, 32.0));
                 let xr = ui.interact(x, ui.id().with("close"), Sense::click());
                 ui.painter().text(x.center(), Align2::CENTER_CENTER, icon::CLOSE, icon_font(14.0), if xr.hovered() { t.interactive_hover } else { t.interactive_normal });

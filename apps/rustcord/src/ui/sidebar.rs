@@ -155,11 +155,11 @@ fn rail_tip_rows(resp: Response, t: &Theme, text: &str, rows: &[TipRow], counts:
                             if online > 0 {
                                 let (dot, _) = ui.allocate_exact_size(vec2(8.0, 8.0), Sense::hover());
                                 ui.painter().circle_filled(dot.center(), 3.5, super::status_color("online"));
-                                ui.label(egui::RichText::new(format!("{} Online", super::popups::group_digits(online))).size(12.0).color(t.text_muted));
+                                ui.label(egui::RichText::new(crate::i18n::trf("{n} Online", &[("n", &super::popups::group_digits(online))])).size(12.0).color(t.text_muted));
                             }
                             let (dot, _) = ui.allocate_exact_size(vec2(8.0, 8.0), Sense::hover());
                             ui.painter().circle_filled(dot.center(), 3.5, t.text_muted);
-                            ui.label(egui::RichText::new(format!("{} Members", super::popups::group_digits(total))).size(12.0).color(t.text_muted));
+                            ui.label(egui::RichText::new(crate::i18n::trf("{n} Members", &[("n", &super::popups::group_digits(total))])).size(12.0).color(t.text_muted));
                         });
                     }
                     for row in rows {
@@ -701,8 +701,8 @@ impl RustCord {
                     // Rencord's ReadAllNotificationsButton (Vencord's): "Read All"
                     // under Home, in the separator's place, always there like Vencord's.
                     let (rect, resp) = ui.allocate_exact_size(vec2(72.0, 22.0), Sense::click());
-                    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Mark all servers as read");
-                    ui.painter().text(rect.center(), Align2::CENTER_CENTER, "Read All", crate::style::medium(12.0), if resp.hovered() { t.header_primary } else { t.text_muted });
+                    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(crate::i18n::tr("Mark all servers as read"));
+                    ui.painter().text(rect.center(), Align2::CENTER_CENTER, crate::i18n::tr("Read All"), crate::style::medium(12.0), if resp.hovered() { t.header_primary } else { t.text_muted });
                     read_all |= resp.clicked();
                     ui.add_space(4.0);
                 } else {
@@ -2292,7 +2292,7 @@ impl RustCord {
             if !game_on {
                 ui.painter().line_segment([gr.center() + vec2(-8.0, -8.0), gr.center() + vec2(8.0, 8.0)], Stroke::new(2.0_f32, gc));
             }
-            let tip = if game_on { "Sharing your activity (click to stop)" } else { "Not sharing your activity (click to share)" };
+            let tip = if game_on { crate::i18n::tr("Sharing your activity (click to stop)") } else { crate::i18n::tr("Not sharing your activity (click to share)") };
             if gb.on_hover_text(tip).clicked() {
                 toggle_game = true;
             }

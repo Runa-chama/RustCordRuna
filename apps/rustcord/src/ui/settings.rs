@@ -78,16 +78,16 @@ fn setting_widget(ui: &mut Ui, t: &Theme, salt: usize, def: &SettingDef, current
                     out = Some(SettingValue::Bool(on));
                 }
                 ui.add_space(6.0);
-                ui.label(RichText::new(def.label).color(t.header_primary));
+                ui.label(RichText::new(crate::i18n::tr(def.label)).color(t.header_primary));
             });
         }
         SettingKind::Text { multiline, placeholder, .. } => {
-            ui.label(RichText::new(def.label).color(t.header_primary));
+            ui.label(RichText::new(crate::i18n::tr(def.label)).color(t.header_primary));
             let mut s = value_text(&current);
             let r = if *multiline {
-                ui.add(TextEdit::multiline(&mut s).hint_text(*placeholder).desired_rows(3).desired_width(f32::INFINITY).code_editor())
+                ui.add(TextEdit::multiline(&mut s).hint_text(crate::i18n::tr(placeholder)).desired_rows(3).desired_width(f32::INFINITY).code_editor())
             } else {
-                ui.add(TextEdit::singleline(&mut s).hint_text(*placeholder).desired_width(f32::INFINITY))
+                ui.add(TextEdit::singleline(&mut s).hint_text(crate::i18n::tr(placeholder)).desired_width(f32::INFINITY))
             };
             if r.changed() {
                 out = Some(SettingValue::Text(s));
@@ -98,18 +98,18 @@ fn setting_widget(ui: &mut Ui, t: &Theme, salt: usize, def: &SettingDef, current
                 SettingValue::Number(n) => n,
                 _ => *min,
             };
-            if ui.add(Slider::new(&mut n, *min..=*max).text(def.label)).changed() {
+            if ui.add(Slider::new(&mut n, *min..=*max).text(crate::i18n::tr(def.label))).changed() {
                 out = Some(SettingValue::Number(n));
             }
         }
         SettingKind::Select { options, .. } => {
             let cur = value_text(&current);
-            let cur_label = options.iter().find(|(v, _)| *v == cur).map(|(_, l)| *l).unwrap_or(cur.as_str());
+            let cur_label = crate::i18n::tr(options.iter().find(|(v, _)| *v == cur).map(|(_, l)| *l).unwrap_or(cur.as_str()));
             ui.horizontal(|ui| {
-                ui.label(RichText::new(def.label).color(t.header_primary));
+                ui.label(RichText::new(crate::i18n::tr(def.label)).color(t.header_primary));
                 crate::ui::select::Select::from_id_salt(("setting", salt, def.key)).width(220.0).selected_text(cur_label).show_ui(ui, |ui| {
                     for (value, label) in options.iter() {
-                        if crate::ui::select::option(ui, cur == *value, *label).clicked() {
+                        if crate::ui::select::option(ui, cur == *value, crate::i18n::tr(label)).clicked() {
                             out = Some(SettingValue::Text(value.to_string()));
                         }
                     }
@@ -118,7 +118,7 @@ fn setting_widget(ui: &mut Ui, t: &Theme, salt: usize, def: &SettingDef, current
         }
     }
     if !def.description.is_empty() {
-        ui.label(RichText::new(def.description).size(12.0).color(t.text_muted));
+        ui.label(RichText::new(crate::i18n::tr(def.description)).size(12.0).color(t.text_muted));
     }
     ui.add_space(8.0);
     out
@@ -2480,44 +2480,94 @@ impl RustCord {
         section(ui, t, 1, "Font");
         note(ui, t, "Draw RustCord's interface in a font installed on this PC. A theme's fonts still fill in the characters it lacks.");
         let list = crate::style::font_family_list();
-        let mut pick: Option<String> = None;
-        match list {
-            None => {
-                ui.scope(|ui| {
-                    ui.spacing_mut().button_padding = vec2(12.0, 10.0);
-                    crate::ui::select::Select::from_id_salt("settings_font").width(ui.available_width()).selected_text(crate::i18n::tr("Loading fonts…")).show_ui(ui, |ui| {
-                        crate::ui::select::note(ui, "Loading fonts…");
+        // One dropdown per font the user can pick: the interface (Latin/UI)
+        // font, the Japanese font asked after it, and the code font for code
+        // blocks and inline code. Each has a "(Default)" entry (RustCord's
+        // own font), a search box that narrows the list, and applies at once.
+        let mut pick: Option<(&'static str, String)> = None;
+        let font_dropdown = |ui: &mut egui::Ui, t: &Theme, salt: &'static str, title: &str, current: &str| -> Option<String> {
+            subheading(ui, t, title);
+            let mut chosen = None;
+            match &list {
+                None => {
+                    ui.scope(|ui| {
+                        ui.spacing_mut().button_padding = vec2(12.0, 10.0);
+                        crate::ui::select::Select::from_id_salt(salt).width(ui.available_width()).selected_text(crate::i18n::tr("Loading fonts…")).show_ui(ui, |ui| {
+                            crate::ui::select::note(ui, "Loading fonts…");
+                        });
                     });
-                });
-            }
-            Some(families) => {
-                // Current display name.
-                let current = self.prefs.interface_font.clone();
-                let selected_text = if current.is_empty() {
-                    crate::i18n::tr("RustCord's font").to_string()
-                } else {
-                    families.iter().find(|f| f.eq_ignore_ascii_case(&current)).cloned().unwrap_or_else(|| current.clone())
-                };
-                ui.scope(|ui| {
-                    ui.spacing_mut().button_padding = vec2(12.0, 10.0);
-                    crate::ui::select::Select::from_id_salt("settings_font").width(ui.available_width()).selected_text(RichText::new(selected_text).size(16.0)).show_ui(ui, |ui| {
-                        if crate::ui::select::option(ui, current.is_empty(), crate::i18n::tr("RustCord's font")).clicked() {
-                            pick = Some(String::new());
-                        }
-                        for f in families.iter() {
-                            let sel = f.eq_ignore_ascii_case(&current);
-                            if crate::ui::select::option(ui, sel, f.clone()).clicked() && !sel {
-                                pick = Some(f.clone());
+                }
+                Some(families) => {
+                    // Current display name.
+                    let selected_text = if current.is_empty() {
+                        crate::i18n::tr("(Default)").to_string()
+                    } else {
+                        families.iter().find(|f| f.eq_ignore_ascii_case(current)).cloned().unwrap_or_else(|| current.to_string())
+                    };
+                    ui.scope(|ui| {
+                        ui.spacing_mut().button_padding = vec2(12.0, 10.0);
+                        crate::ui::select::Select::from_id_salt(salt).width(ui.available_width()).height(320.0).selected_text(RichText::new(selected_text).size(16.0)).show_ui(ui, |ui| {
+                            // Search box: narrows the list to the families whose
+                            // name contains the query (ignoring case). The text
+                            // lives in egui's data so it survives the frames the
+                            // list stays open across.
+                            let search_id = egui::Id::new((salt, "font_search"));
+                            let mut query = ui.data(|d| d.get_temp::<String>(search_id)).unwrap_or_default();
+                            let search_rect = ui.available_rect_before_wrap();
+                            ui.painter().rect_filled(search_rect, 8.0, Color32::from_black_alpha(if t.light { 10 } else { 31 }));
+                            ui.painter().rect_stroke(search_rect, 8.0, Stroke::new(1.0_f32, overlay(0.2)));
+                            ui.painter().text(pos2(search_rect.left() + 12.0, search_rect.center().y), Align2::CENTER_CENTER, icon::SEARCH, icon_font(15.0), t.text_muted);
+                            let mut edit = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(pos2(search_rect.left() + 32.0, search_rect.top()), search_rect.max - vec2(8.0, 0.0))).layout(Layout::left_to_right(Align::Center)));
+                            edit.add(
+                                TextEdit::singleline(&mut query)
+                                    .id(egui::Id::new((salt, "font_search_edit")))
+                                    .frame(false)
+                                    .hint_text(RichText::new(crate::i18n::tr("Search")).color(t.text_muted))
+                                    .font(FontId::proportional(16.0))
+                                    .desired_width(f32::INFINITY),
+                            );
+                            ui.data_mut(|d| d.insert_temp(search_id, query.clone()));
+                            ui.add_space(4.0);
+                            let q = query.trim().to_lowercase();
+                            // "(Default)" stays at the top whatever the query is.
+                            if crate::ui::select::option(ui, current.is_empty(), crate::i18n::tr("(Default)")).clicked() {
+                                chosen = Some(String::new());
                             }
-                        }
+                            let mut shown = 0;
+                            for f in families.iter() {
+                                if !q.is_empty() && !f.to_lowercase().contains(&q) {
+                                    continue;
+                                }
+                                shown += 1;
+                                let sel = f.eq_ignore_ascii_case(current);
+                                if crate::ui::select::option(ui, sel, f.clone()).clicked() && !sel {
+                                    chosen = Some(f.clone());
+                                }
+                            }
+                            if shown == 0 {
+                                crate::ui::select::note(ui, "No fonts match");
+                            }
+                        });
                     });
-                });
+                }
             }
-        }
-        if let Some(p) = pick {
+            chosen
+        };
+        if let Some(p) = font_dropdown(ui, t, "settings_font_interface", "Interface font", &self.prefs.interface_font) {
             self.prefs.interface_font = p;
+            pick = Some(("interface", self.prefs.interface_font.clone()));
+        }
+        if let Some(p) = font_dropdown(ui, t, "settings_font_japanese", "Japanese font", &self.prefs.interface_font_japanese) {
+            self.prefs.interface_font_japanese = p;
+            pick = Some(("japanese", self.prefs.interface_font_japanese.clone()));
+        }
+        if let Some(p) = font_dropdown(ui, t, "settings_font_code", "Code font", &self.prefs.code_font) {
+            self.prefs.code_font = p;
+            pick = Some(("code", self.prefs.code_font.clone()));
+        }
+        if let Some((_, _)) = pick {
             self.save_prefs();
-            crate::style::set_chosen_font(ui.ctx(), &self.prefs.interface_font);
+            crate::style::set_chosen_fonts(ui.ctx(), &self.prefs.interface_font, &self.prefs.interface_font_japanese, &self.prefs.code_font);
         }
 
         section(ui, t, 2, "App Icon");
@@ -3097,7 +3147,7 @@ impl RustCord {
                         }
                     });
                 });
-                ui.label(RichText::new(e.meta.description).color(t.text_normal));
+                ui.label(RichText::new(crate::i18n::tr(e.meta.description)).color(t.text_normal));
                 if let Some(c) = &e.crashed {
                     ui.colored_label(t.danger, c);
                 }

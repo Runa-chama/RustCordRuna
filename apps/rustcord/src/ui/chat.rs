@@ -2038,7 +2038,7 @@ impl RustCord {
                 let (r, _) = ui.allocate_exact_size(rect.size(), Sense::hover());
                 let rounding = Rounding { nw: 0.0, ne: 0.0, sw: 8.0, se: 8.0 };
                 let label = ui.painter().layout_no_wrap(
-                    "Mark As Read".into(),
+                    crate::i18n::tr("Mark As Read").into(),
                     FontId::new(13.33, egui::FontFamily::Name(crate::style::BOLD.into())),
                     Color32::WHITE,
                 );
@@ -2537,7 +2537,7 @@ impl RustCord {
             let inner = &tail[1..end];
             let id = |s: &str| s.parse::<u64>().ok().map(Id);
             let replaced = if let Some(r) = inner.strip_prefix("@&") {
-                id(r).map(|r| format!("@{}", self.store.role_name(self.guild_of(m), r).unwrap_or_else(|| "deleted-role".into())))
+                id(r).map(|r| format!("@{}", self.store.role_name(self.guild_of(m), r).unwrap_or_else(|| crate::i18n::tr("deleted-role").into())))
             } else if let Some(u) = inner.strip_prefix("@!").or_else(|| inner.strip_prefix('@')) {
                 id(u).map(|u| format!("@{}", self.user_name(m, u)))
             } else if let Some(c) = inner.strip_prefix('#') {
@@ -3605,7 +3605,7 @@ impl RustCord {
             .find(|u| u.id == id)
             .or_else(|| self.store.users.get(&id))
             .map(|u| self.store.name_in(self.guild_of(m), Some(m.channel_id), u))
-            .unwrap_or_else(|| "unknown-user".into())
+            .unwrap_or_else(|| crate::i18n::tr("unknown-user").into())
     }
 
     /// Discord's "(edited)" mark; clicking it shows the edit history
@@ -3613,7 +3613,7 @@ impl RustCord {
     fn edited_label(&self, ui: &mut Ui, m: &Message, actions: &mut Vec<UiAction>) {
         let t = &self.theme;
         let id = egui::Id::new(("edited_history", m.channel_id.0, m.id.0));
-        let r = ui.label(RichText::new("(edited)").size(10.5).color(t.text_muted))
+        let r = ui.label(RichText::new(crate::i18n::tr("(edited)")).size(10.5).color(t.text_muted))
             .on_hover_cursor(egui::CursorIcon::PointingHand)
             .interact(egui::Sense::click());
         if r.clicked() {
@@ -3883,7 +3883,7 @@ impl RustCord {
             }
             let mut text_right = close.left();
             if !mine {
-                let (label, color) = if mention { ("@ ON", t.text_link) } else { ("@ OFF", t.text_muted) };
+                let (label, color) = if mention { (crate::i18n::tr("@ ON"), t.text_link) } else { (crate::i18n::tr("@ OFF"), t.text_muted) };
                 let font = FontId::new(14.0, egui::FontFamily::Name(crate::style::BOLD.into()));
                 let w = ui.fonts(|f| f.layout_no_wrap(label.to_string(), font.clone(), color).size().x) + 24.0;
                 let mr = Rect::from_min_size(pos2(close.left() - w, bar.top()), vec2(w, 32.0));
@@ -4686,7 +4686,7 @@ impl RustCord {
                             menu_separator(ui, &t);
                             ui.label(bold("  RENCORD").size(10.5).color(t.text_muted));
                             for (plugin, action) in &plugin_actions {
-                                if menu_row(ui, &t, icon::PLUGIN, &action.label, action.danger, false).clicked() {
+                                if menu_row(ui, &t, icon::PLUGIN, crate::i18n::tr(&action.label), action.danger, false).clicked() {
                                     choice = Some(Choice::Plugin(*plugin, action.id));
                                 }
                             }

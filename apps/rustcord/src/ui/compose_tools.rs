@@ -146,7 +146,7 @@ fn form_input(ui: &mut Ui, t: &Theme, text: &mut String, hint: &str, max: usize,
                     .id(id)
                     .frame(false)
                     .desired_width(ui.available_width())
-                    .hint_text(RichText::new(hint).color(t.text_muted))
+                    .hint_text(RichText::new(crate::i18n::tr(hint)).color(t.text_muted))
                     .font(FontId::proportional(15.0))
                     .text_color(t.text_normal)
                     .char_limit(max),
@@ -314,7 +314,7 @@ fn command_entries(index: &Value) -> Vec<CommandEntry> {
         }
         let app_id = cmd["application_id"].as_str().unwrap_or("");
         let app = app_of(app_id);
-        let app_name = app.and_then(|a| a["name"].as_str()).unwrap_or("App").to_string();
+        let app_name = app.and_then(|a| a["name"].as_str()).map(|s| s.to_string()).unwrap_or_else(|| crate::i18n::tr("App").to_string());
         let app_icon = app.and_then(|a| a["icon"].as_str()).map(|h| format!("https://cdn.discordapp.com/app-icons/{app_id}/{h}.png?size=64"));
         let entry = |path: Vec<String>, desc: &Value| CommandEntry {
             app: app_name.clone(),
@@ -356,13 +356,13 @@ fn builtin_commands() -> Vec<CommandEntry> {
     .map(|(name, desc)| {
         let required = matches!(name, "me" | "spoiler");
         CommandEntry {
-            app: "Built-in".into(),
+            app: crate::i18n::tr("Built-in").into(),
             app_icon: None,
             cmd: json!({
                 "name": name,
                 "builtin": true,
                 "description": desc,
-                "options": [{ "type": 3, "name": "message", "description": "Your message", "required": required }],
+                "options": [{ "type": 3, "name": "message", "description": crate::i18n::tr("Your message"), "required": required }],
             }),
             path: Vec::new(),
             description: desc.to_string(),

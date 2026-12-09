@@ -43,7 +43,7 @@ impl RustCord {
             Some(Ok(v)) if v["location"].is_string() || v.is_object() => self.toast(crate::i18n::tr("App added to the server."), false),
             Some(Err(e)) => {
                 // Captcha or anything else Discord wants a browser for: its own page.
-                self.toast(format!("Couldn't add the app here ({e}); opening Discord's page for it."), true);
+                self.toast(crate::i18n::trf("Couldn't add the app here ({e}); opening Discord's page for it.", &[("e", &e)]), true);
                 if let (Some(app), Some(g)) = (&dir.app, dir.guild) {
                     ctx.open_url(egui::OpenUrl::new_tab(install_url(app, g)));
                 }

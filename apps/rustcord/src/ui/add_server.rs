@@ -253,7 +253,7 @@ fn input(ui: &mut Ui, r: Rect, id: &str, text: &mut String, hint: &str, max: usi
         .char_limit(max)
         .font(regular(16.0))
         .text_color(t.text_normal)
-        .hint_text(egui::RichText::new(hint).color(t.text_muted))
+        .hint_text(egui::RichText::new(crate::i18n::tr(hint)).color(t.text_muted))
         .desired_width(r.width() - 24.0);
     let resp = ui.put(Rect::from_min_max(pos2(r.left() + 12.0, r.top() + 9.0), pos2(r.right() - 12.0, r.bottom() - 9.0)), edit);
     if grab {
@@ -426,7 +426,7 @@ impl RustCord {
                     let request = AddServerRequest::Join { code, input: st.invite.trim().to_string(), session: self.gateway_session.clone() };
                     self.backend.send(Command::AddServer { request, captcha: None });
                 }
-                None => st.error = Some("The invite is invalid or has expired.".into()),
+                None => st.error = Some(crate::i18n::tr("The invite is invalid or has expired.").into()),
             },
             Some(Act::OpenUrl(url)) => ctx.open_url(egui::OpenUrl::new_tab(url)),
             None => {}
@@ -435,7 +435,7 @@ impl RustCord {
         // it leaves it empty).
         if st.step == Step::Customize && !st.named {
             if let Some(me) = self.store.me.as_ref() {
-                st.name = format!("{}'s server", me.display_name());
+                st.name = crate::i18n::trf("{name}'s server", &[("name", &me.display_name())]);
                 st.named = true;
             }
         }

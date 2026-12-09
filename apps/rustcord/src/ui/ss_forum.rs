@@ -135,7 +135,10 @@ fn vis_radio(ui: &mut Ui, t: &Theme, label: &str, desc: &str, on: bool) -> bool 
 
 /// A labelled dropdown over `choices`; `other` names a value not among them.
 pub(super) fn choice<V: PartialEq + Copy>(ui: &mut Ui, salt: &str, value: &mut V, choices: &[(V, &str)], other: impl Fn(V) -> String) {
-    let shown = choices.iter().find(|(v, _)| v == value).map_or_else(|| other(*value), |(_, l)| crate::i18n::tr(l).to_string());
+    let shown: String = match choices.iter().find(|(v, _)| v == value) {
+        Some((_, l)) => crate::i18n::tr(l).to_string(),
+        None => crate::i18n::tr(&other(*value)).to_string(),
+    };
     crate::ui::select::Select::from_id_salt(salt).width(ui.available_width()).height(320.0).selected_text(shown).show_ui(ui, |ui| {
         for (v, l) in choices {
             crate::ui::select::option_value(ui, value, *v, crate::i18n::tr(l));
@@ -375,7 +378,7 @@ impl RustCord {
             x += 32.0;
         }
         let er = Rect::from_min_size(pos2(bar.right() - 32.0, bar.top()), vec2(32.0, 32.0));
-        let eresp = ui.interact(er, egui::Id::new("ss_fmt_emoji"), Sense::click()).on_hover_text("Add Emoji").on_hover_cursor(CursorIcon::PointingHand);
+        let eresp = ui.interact(er, egui::Id::new("ss_fmt_emoji"), Sense::click()).on_hover_text(crate::i18n::tr("Add Emoji")).on_hover_cursor(CursorIcon::PointingHand);
         super::super::paint_icon(ui.painter(), Rect::from_center_size(er.center(), vec2(20.0, 20.0)), icon::EMOJI, if eresp.hovered() { t.header_primary } else { t.interactive_normal });
         if eresp.clicked() {
             let at = er.right_bottom() + vec2(8.0, 0.0);
@@ -583,7 +586,7 @@ impl RustCord {
                         ui.painter().rect_stroke(field.shrink(0.5), 8.0, Stroke::new(1.0_f32, overlay(0.24)));
                     }
                     let eb = Rect::from_min_size(field.min + vec2(5.0, 4.5), vec2(27.0, 27.0));
-                    let er = ui.interact(eb, egui::Id::new("ss_tag_emoji"), Sense::click()).on_hover_text("Select emoji").on_hover_cursor(CursorIcon::PointingHand);
+                    let er = ui.interact(eb, egui::Id::new("ss_tag_emoji"), Sense::click()).on_hover_text(crate::i18n::tr("Select emoji")).on_hover_cursor(CursorIcon::PointingHand);
                     if er.hovered() {
                         ui.painter().rect_filled(eb, 4.0, overlay(0.12));
                     }

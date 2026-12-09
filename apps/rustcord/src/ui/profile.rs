@@ -204,7 +204,7 @@ fn badge_tooltip(ui: &mut Ui, t: &crate::style::Theme, b: &discord::model::Profi
             ui.spacing_mut().item_spacing.y = 2.0;
             match nitro_tier(&b.id) {
                 Some(tier) => {
-                    ui.label(bold(tier).size(14.0).color(t.header_primary));
+                    ui.label(bold(crate::i18n::tr(tier)).size(14.0).color(t.header_primary));
                     ui.label(RichText::new(&b.description).size(12.5).color(t.text_normal));
                 }
                 None => {
@@ -300,7 +300,8 @@ struct CardOut {
 /// becomes: a small italic line saying what happened, the status, then what
 /// you sent.
 fn status_quote(verb: &str, name: &str, status: &str) -> String {
-    let mut quote = format!("> -# *{verb} to {name}'s status*\n");
+    let verb = crate::i18n::tr(verb);
+    let mut quote = format!("> -# *{}*\n", crate::i18n::trf("{verb} to {name}'s status", &[("verb", &verb), ("name", &name)]));
     if !status.is_empty() {
         quote.push_str(&format!("> {status}\n"));
     }
@@ -1656,7 +1657,7 @@ impl RustCord {
                 if !commands.is_empty() {
                     ui.add_space(12.0);
                     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 16.0), Sense::hover());
-                    ui.painter().text(r.left_center(), Align2::LEFT_CENTER, "Commands", FontId::new(12.0, egui::FontFamily::Name(crate::style::BOLD.into())), t.header_primary);
+                    ui.painter().text(r.left_center(), Align2::LEFT_CENTER, crate::i18n::tr("Commands"), FontId::new(12.0, egui::FontFamily::Name(crate::style::BOLD.into())), t.header_primary);
                     ui.add_space(8.0);
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
@@ -1776,7 +1777,7 @@ impl RustCord {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     let (logo, lr) = ui.allocate_exact_size(vec2(16.0, 18.0), Sense::hover());
                     egui::Image::new(super::brand_icons::discord_logo(0xdbdee1)).paint_at(ui, Rect::from_center_size(logo.center(), vec2(16.0, 16.0)));
-                    lr.on_hover_text("Discord");
+                    lr.on_hover_text(crate::i18n::tr("Discord"));
                     ui.label(RichText::new(short_date(user.id.timestamp_ms())).size(14.0).color(t.text_normal));
                     let joined = member.as_ref().and_then(|m| m.joined_at.as_deref()).and_then(|j| chrono::DateTime::parse_from_rfc3339(j).ok());
                     if let (Some(d), Some(gs)) = (joined, guild.and_then(|g| self.store.guilds.get(&g))) {
