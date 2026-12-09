@@ -31,7 +31,7 @@ pub enum TrayAction {
 }
 
 #[cfg(windows)]
-pub use win::{ask_others_to_quit, from_tray, has_taskbar_button, is_foreground, notify, others_running, remove, round_corners, set_badge, taskbar_restarted, set_window_icons, start, system_animations, system_high_contrast, system_light_theme, take_keyboard_focus, to_tray};
+pub use win::{ask_others_to_quit, ask_others_to_show, from_tray, has_taskbar_button, is_foreground, notify, others_running, remove, round_corners, set_badge, taskbar_restarted, set_window_icons, start, system_animations, system_high_contrast, system_light_theme, take_keyboard_focus, to_tray};
 #[cfg(target_os = "linux")]
 pub use linux::{remove, start};
 
@@ -295,8 +295,16 @@ mod win {
     /// and once it's there it doesn't reach it at all. (The setup sends it
     /// too: apps/setup/src/lib.rs.)
     const QUIT_MESSAGE: &str = "RustCordQuit";
+    /// What a second launch sends this window to bring RustCord up (the tray
+    /// menu's Open): launching again from the Start menu/search while
+    /// RustCord is already running just focuses it, instead of replacing
+    /// it (the window vanishing and a new one appearing). The answer 1
+    /// means it is coming up (versions before this message answer 0, and
+    /// the launch falls through to asking it to quit, as before).
+    const SHOW_MESSAGE: &str = "RustCordShow";
     const CLASS: &str = "RustCordTrayWindow";
     static QUIT: AtomicIsize = AtomicIsize::new(0);
+    static SHOW: AtomicIsize = AtomicIsize::new(0);
     /// The window's extended style from before it went to the tray.
     static EX_STYLE: AtomicIsize = AtomicIsize::new(0);
 
@@ -352,6 +360,20 @@ mod win {
             quitting += usize::from(answer == 1);
         }
         quitting
+    }
+
+    /// Ask every other RustCord to bring its window up. How many are
+    /// coming up (versions without the message answer 0).
+    pub fn ask_others_to_show() -> usize {
+        let name = wide(SHOW_MESSAGE);
+        let show = unsafe { RegisterWindowMessageW(name.as_ptr()) };
+        let mut showing = 0;
+        for (window, _) in other_tray_windows() {
+            let mut answer = 0;
+            unsafe { SendMessageTimeoutW(window, show, 0, 0, SMTO_ABORTIFHUNG, 1000, &mut answer) };
+            showing += usize::from(answer == 1);
+        }
+        showing
     }
 
     /// Whether another RustCord is still running (its tray window goes away
@@ -775,6 +797,10 @@ mod win {
                 send(TrayAction::Quit);
                 1
             }
+            m if m != 0 && m as isize == SHOW.load(Ordering::Relaxed) => {
+                send(TrayAction::Open);
+                1
+            }
             // Explorer restarted: the icon has to be added again, and the badge set again.
             m if m != 0 && m as isize == TASKBAR_CREATED.load(Ordering::Relaxed) => {
                 add_icon(hwnd);
@@ -830,6 +856,8 @@ mod win {
         TASKBAR_CREATED.store(RegisterWindowMessageW(tc.as_ptr()) as isize, Ordering::Relaxed);
         let quit = wide(QUIT_MESSAGE);
         QUIT.store(RegisterWindowMessageW(quit.as_ptr()) as isize, Ordering::Relaxed);
+        let show = wide(SHOW_MESSAGE);
+        SHOW.store(RegisterWindowMessageW(show.as_ptr()) as isize, Ordering::Relaxed);
         add_icon(hwnd);
         let mut msg: MSG = std::mem::zeroed();
         while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {

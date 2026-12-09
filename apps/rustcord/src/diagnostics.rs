@@ -196,6 +196,15 @@ pub fn close_other_instances() {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
+        // A plain launch while RustCord is already up (its Start-menu or
+        // search entry picked again): bring that window forward and be
+        // done, instead of replacing it (the window vanishing while a new
+        // one starts). A demo or `--background` launch still replaces it,
+        // and so does a running copy that doesn't know the message.
+        if std::env::args().all(|a| a != "--demo" && a != "--background") && crate::tray::ask_others_to_show() > 0 {
+            log::info!("launch: another RustCord is up, asked it to show its window");
+            std::process::exit(0);
+        }
         // Through their tray icon first: the one polite close that makes a
         // RustCord quit rather than go to the tray (see `tray::ask_others_to_quit`).
         let quitting = crate::tray::ask_others_to_quit();
