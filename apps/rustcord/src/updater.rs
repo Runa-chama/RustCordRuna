@@ -18,8 +18,13 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// The latest published (not draft, not pre-release) release.
-const LATEST: &str = "https://api.github.com/repos/Runa-chama/RustCordRuna/releases/latest";
+/// The latest published (not draft, not pre-release) release, as the
+/// release page itself: GitHub redirects it to the newest tag. The
+/// REST API (api.github.com/.../releases/latest) is deliberately not
+/// used: without a token it allows 60 requests an hour per address,
+/// and on a shared address (a carrier NAT, an office) that runs out
+/// and every check fails with a 403.
+const LATEST: &str = "https://github.com/Runa-chama/RustCordRuna/releases/latest";
 /// Where installers are downloaded from (nothing else is run).
 const DOWNLOADS: &str = "https://github.com/Runa-chama/RustCordRuna/releases/download/";
 pub const RELEASES_PAGE: &str = "https://github.com/Runa-chama/RustCordRuna/releases";
@@ -178,38 +183,31 @@ fn run(status: &Mutex<Status>, wake: &Receiver<()>, ctx: &eframe::egui::Context,
 /// when it was.
 async fn update(client: &reqwest::Client, dir: &Path, installed: &str, set: &impl Fn(Status)) -> Result<Option<String>, String> {
     let offline = |e: reqwest::Error| crate::i18n::trf("Couldn't reach GitHub ({e})", &[("e", &e)]);
-    let release: serde_json::Value = client
-        .get(LATEST)
-        .header("Accept", "application/vnd.github+json")
-        .send()
-        .await
-        .and_then(|r| r.error_for_status())
-        .map_err(offline)?
-        .json()
-        .await
-        .map_err(offline)?;
-    let version = release["tag_name"].as_str().map(|t| t.trim_start_matches('v').to_string()).ok_or_else(|| crate::i18n::tr("GitHub's answer had no version in it").to_string())?;
+    // The release page redirects to the newest tag (see LATEST); the
+    // tag is the last path segment of where it lands.
+    let page = client.get(LATEST).send().await.map_err(offline)?.error_for_status().map_err(offline)?;
+    let Some(tag) = latest_tag(page.url()) else {
+        return Err(crate::i18n::tr("GitHub's answer had no version in it").to_string());
+    };
+    let version = tag.trim_start_matches('v').to_string();
     if !newer(&version, installed) {
         return Ok(None);
     }
     let name = format!("RustCordRunaSetup-{version}.exe");
-    let asset = |file: &str| {
-        release["assets"].as_array().into_iter().flatten().find(|a| a["name"] == file).and_then(|a| Some((a["browser_download_url"].as_str()?.to_string(), a["size"].as_u64().unwrap_or(0))))
-    };
-    let (Some((url, size)), Some((sum_url, _))) = (asset(&name), asset(&format!("{name}.sha256"))) else {
-        return Err(crate::i18n::trf("RustCordRuna {version} has no Windows installer yet", &[("version", &version)]));
-    };
-    if !url.starts_with(DOWNLOADS) || !sum_url.starts_with(DOWNLOADS) {
-        return Err(crate::i18n::trf("RustCordRuna {version}'s installer isn't on RustCordRuna's release page", &[("version", &version)]));
-    }
+    let url = format!("{DOWNLOADS}{tag}/{name}");
+    let sum_url = format!("{url}.sha256");
     let failed = |e: reqwest::Error| crate::i18n::trf("Couldn't download RustCordRuna {version} ({e})", &[("version", &version), ("e", &e)]);
-    let sums = client.get(&sum_url).send().await.and_then(|r| r.error_for_status()).map_err(failed)?.text().await.map_err(failed)?;
+    let sums = client.get(&sum_url).send().await.map_err(failed)?;
+    if sums.status() == reqwest::StatusCode::NOT_FOUND {
+        return Err(crate::i18n::trf("RustCordRuna {version} has no Windows installer yet", &[("version", &version)]));
+    }
+    let sums = sums.error_for_status().map_err(failed)?.text().await.map_err(failed)?;
     let expected = sums.split_whitespace().next().filter(|h| h.len() == 64).ok_or_else(|| crate::i18n::trf("RustCordRuna {version}'s checksum file is unreadable", &[("version", &version)]))?.to_ascii_lowercase();
 
     log::info!("updater: downloading RustCord {version}");
     let file = std::env::temp_dir().join(&name);
     let mut response = client.get(&url).timeout(Duration::from_secs(30 * 60)).send().await.and_then(|r| r.error_for_status()).map_err(failed)?;
-    let total = response.content_length().unwrap_or(size);
+    let total = response.content_length().unwrap_or(0);
     let downloaded = async {
         use sha2::Digest;
         use std::io::Write;
@@ -262,6 +260,14 @@ async fn update(client: &reqwest::Client, dir: &Path, installed: &str, set: &imp
     }
 }
 
+/// The tag a release-page address ends in (`.../releases/tag/v0.4.52`
+/// -> `v0.4.52`), where the latest-release redirect lands.
+fn latest_tag(url: &reqwest::Url) -> Option<String> {
+    let mut segments = url.path_segments()?;
+    let tag = segments.next_back()?;
+    (segments.next_back() == Some("tag") && tag.len() > 1 && tag.starts_with('v')).then(|| tag.to_string())
+}
+
 /// Is version `a` newer than `b`? ("0.10.0" is newer than "0.9.2".)
 fn newer(a: &str, b: &str) -> bool {
     let parts = |v: &str| v.split('.').map(|p| p.trim().parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
@@ -312,7 +318,7 @@ fn set_enabled(_on: bool) {}
 
 #[cfg(test)]
 mod tests {
-    use super::newer;
+    use super::{latest_tag, newer};
 
     #[test]
     fn versions_compare_by_number() {
@@ -322,5 +328,14 @@ mod tests {
         assert!(!newer("0.4.38", "0.4.38"));
         assert!(!newer("0.4.38", "0.4.39"));
         assert!(!newer("0.4", "0.4.0"));
+    }
+
+    #[test]
+    fn the_tag_is_the_redirects_last_segment() {
+        let tag = |s: &str| latest_tag(&s.parse().unwrap());
+        assert_eq!(tag("https://github.com/Runa-chama/RustCordRuna/releases/tag/v0.4.52").as_deref(), Some("v0.4.52"));
+        assert_eq!(tag("https://github.com/Runa-chama/RustCordRuna/releases/latest"), None);
+        assert_eq!(tag("https://github.com/Runa-chama/RustCordRuna/releases/tag/"), None);
+        assert_eq!(tag("https://example.com/somewhere/v1"), None);
     }
 }
