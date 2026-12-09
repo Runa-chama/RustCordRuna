@@ -2506,14 +2506,16 @@ impl RustCord {
                     };
                     ui.scope(|ui| {
                         ui.spacing_mut().button_padding = vec2(12.0, 10.0);
-                        crate::ui::select::Select::from_id_salt(salt).width(ui.available_width()).height(320.0).selected_text(RichText::new(selected_text).size(16.0)).show_ui(ui, |ui| {
-                            // Search box: narrows the list to the families whose
-                            // name contains the query (ignoring case). The text
-                            // lives in egui's data so it survives the frames the
-                            // list stays open across.
+                        crate::ui::select::Select::from_id_salt(salt).width(ui.available_width()).height(320.0).selected_text(RichText::new(selected_text).size(16.0)).show_ui_with_header(ui, |ui| {
+                            // Search box, above the scroll area so it stays put
+                            // (and clickable) while the list scrolls: it narrows
+                            // the list to the families whose name contains the
+                            // query (ignoring case). The text lives in egui's
+                            // data so it survives the frames the list stays
+                            // open across.
                             let search_id = egui::Id::new((salt, "font_search"));
                             let mut query = ui.data(|d| d.get_temp::<String>(search_id)).unwrap_or_default();
-                            let search_rect = ui.available_rect_before_wrap();
+                            let (search_rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), egui::Sense::hover());
                             ui.painter().rect_filled(search_rect, 8.0, Color32::from_black_alpha(if t.light { 10 } else { 31 }));
                             ui.painter().rect_stroke(search_rect, 8.0, Stroke::new(1.0_f32, overlay(0.2)));
                             ui.painter().text(pos2(search_rect.left() + 12.0, search_rect.center().y), Align2::CENTER_CENTER, icon::SEARCH, icon_font(15.0), t.text_muted);
@@ -2526,8 +2528,11 @@ impl RustCord {
                                     .font(FontId::proportional(16.0))
                                     .desired_width(f32::INFINITY),
                             );
-                            ui.data_mut(|d| d.insert_temp(search_id, query.clone()));
+                            ui.data_mut(|d| d.insert_temp(search_id, query));
                             ui.add_space(4.0);
+                        }, |ui| {
+                            let search_id = egui::Id::new((salt, "font_search"));
+                            let query = ui.data(|d| d.get_temp::<String>(search_id)).unwrap_or_default();
                             let q = query.trim().to_lowercase();
                             // "(Default)" stays at the top whatever the query is.
                             if crate::ui::select::option(ui, current.is_empty(), crate::i18n::tr("(Default)")).clicked() {

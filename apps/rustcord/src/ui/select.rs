@@ -108,6 +108,23 @@ impl Select {
     /// Draws the field and, while open, the list `add_contents` fills with
     /// [`option`] rows.
     pub fn show_ui<R>(self, ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<Option<R>> {
+        self.show_ui_inner(ui, |_| {}, add_contents)
+    }
+
+    /// Like [`Select::show_ui`], with `header` drawn above the list,
+    /// outside its scroll area (a search box that stays put while the
+    /// rows scroll under it).
+    pub fn show_ui_with_header<R, H>(self, ui: &mut Ui, header: H, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<Option<R>>
+    where
+        H: FnOnce(&mut Ui),
+    {
+        self.show_ui_inner(ui, header, add_contents)
+    }
+
+    fn show_ui_inner<R, H>(self, ui: &mut Ui, header: H, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<Option<R>>
+    where
+        H: FnOnce(&mut Ui),
+    {
         let t = theme(ui.ctx());
         let id = ui.make_persistent_id(self.salt);
         let w = self.width.unwrap_or_else(|| ui.available_width()).max(48.0);
@@ -158,6 +175,7 @@ impl Select {
                 .show(ui, |ui| {
                     let inner_w = w - 10.0;
                     ui.set_width(inner_w);
+                    header(ui);
                     ScrollArea::vertical()
                         .max_height(list_height)
                         .auto_shrink([false, true])
