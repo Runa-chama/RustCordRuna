@@ -2480,7 +2480,7 @@ impl RustCord {
         section(ui, t, 1, "Font");
         note(ui, t, "Draw RustCordRuna's interface in a font installed on this PC. A theme's fonts still fill in the characters it lacks.");
         let list = crate::style::font_family_list();
-        // One dropdown per font the user can pick: the interface (Latin/UI)
+        // One dropdown per font the user can pick: the alphanumeric (Latin)
         // font, the Japanese font asked after it, and the code font for code
         // blocks and inline code. Each has a "(Default)" entry (RustCord's
         // own font), a search box that narrows the list, and applies at once.
@@ -2558,7 +2558,7 @@ impl RustCord {
             }
             chosen
         };
-        if let Some(p) = font_dropdown(ui, t, "settings_font_interface", "Interface font", &self.prefs.interface_font) {
+        if let Some(p) = font_dropdown(ui, t, "settings_font_interface", "Alphanumeric font", &self.prefs.interface_font) {
             self.prefs.interface_font = p;
             pick = Some(("interface", self.prefs.interface_font.clone()));
         }

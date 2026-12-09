@@ -457,11 +457,11 @@ pub struct LocalPrefs {
     pub theme_follow_device: bool,
     /// The theme to go back to in dark mode while following Windows.
     pub theme_dark: String,
-    /// The font family RustCord's interface is drawn in ("" = RustCord's
+    /// The font family alphanumeric characters are drawn in ("" = RustCord's
     /// own font, gg sans).
     pub interface_font: String,
     /// The font family Japanese characters are drawn in ("" = RustCord's
-    /// own, the per-language CJK fallbacks), asked after the interface font.
+    /// own, the per-language CJK fallbacks), asked after the alphanumeric font.
     pub interface_font_japanese: String,
     /// The font family code blocks and inline code are drawn in ("" =
     /// RustCord's own, gg mono / the theme's code font).
