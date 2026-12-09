@@ -126,6 +126,14 @@ mod setup {
 
             let start = start_menu_link().ok_or(Failure::Error("Couldn't find the Start menu folder.".into()))?;
             create_shortcut(&start, &exe).map_err(|e| Failure::Error(format!("Couldn't create the Start menu shortcut: {e}")))?;
+            // Found by Windows search under the name people type there.
+            if let Some(link) = discord_start_menu_link() {
+                let _ = create_shortcut(&link, &exe);
+            }
+            // Shortcuts left under the old name by an earlier install.
+            for link in legacy_shortcut_links() {
+                let _ = std::fs::remove_file(link);
+            }
             if desktop {
                 // An extra, not part of the install: a desktop that can't be
                 // written to (Controlled Folder Access blocks unsigned
@@ -147,6 +155,9 @@ mod setup {
                 let _ = std::fs::remove_file(dir.join(name));
             }
             if let Some(link) = start_menu_link() {
+                let _ = std::fs::remove_file(link);
+            }
+            if let Some(link) = discord_start_menu_link() {
                 let _ = std::fs::remove_file(link);
             }
             let _ = std::fs::remove_dir(dir);

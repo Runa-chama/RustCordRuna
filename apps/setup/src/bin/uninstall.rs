@@ -93,7 +93,7 @@ fn main() {
         // The shortcuts and the Installed apps entry belong to the install
         // they point at, which may be another one than this.
         if registered_dir().is_none_or(|registered| same_path(&registered, &dir)) {
-            for link in [start_menu_link(), desktop_link()].into_iter().flatten() {
+            for link in [start_menu_link(), discord_start_menu_link(), desktop_link()].into_iter().flatten().chain(legacy_shortcut_links()) {
                 let _ = std::fs::remove_file(link);
             }
             unregister_uninstaller();

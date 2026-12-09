@@ -135,11 +135,30 @@ pub fn default_dir() -> Option<PathBuf> {
 }
 
 pub fn start_menu_link() -> Option<PathBuf> {
-    known_folder(&FOLDERID_Programs).map(|p| p.join("RustCord.lnk"))
+    known_folder(&FOLDERID_Programs).map(|p| p.join("RustCordRuna.lnk"))
 }
 
 pub fn desktop_link() -> Option<PathBuf> {
-    known_folder(&FOLDERID_Desktop).map(|p| p.join("RustCord.lnk"))
+    known_folder(&FOLDERID_Desktop).map(|p| p.join("RustCordRuna.lnk"))
+}
+
+/// A second Start-menu shortcut, named for what people type into
+/// Windows search: searching "Discord" finds RustCordRuna by this one.
+pub fn discord_start_menu_link() -> Option<PathBuf> {
+    known_folder(&FOLDERID_Programs).map(|p| p.join("Discord.lnk"))
+}
+
+/// The shortcuts as installs before the RustCordRuna name put them
+/// there: removed when an install puts the current ones in their place.
+pub fn legacy_shortcut_links() -> Vec<PathBuf> {
+    let mut links = Vec::new();
+    if let Some(p) = known_folder(&FOLDERID_Programs) {
+        links.push(p.join("RustCord.lnk"));
+    }
+    if let Some(p) = known_folder(&FOLDERID_Desktop) {
+        links.push(p.join("RustCord.lnk"));
+    }
+    links
 }
 
 /// A shortcut (.lnk) at `link` to `target`, starting in the target's folder.
