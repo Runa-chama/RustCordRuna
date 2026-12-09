@@ -6,7 +6,7 @@ use crate::store::Store;
 use crate::style::{self, Theme};
 use discord::gateway::GatewayEvent;
 use discord::model::{
-    AllowedMentions, Id, LocalMeta, Message, MessageReference, OutgoingMessage, ReactionEmoji,
+    AllowedMentions, Embed, Id, LocalMeta, Message, MessageReference, OutgoingMessage, ReactionEmoji,
 };
 use eframe::egui::{self, Pos2};
 use rencord::theme::Translation;
@@ -1978,7 +1978,8 @@ impl RustCord {
                 // (Someone accepting your friend request: its text is your own note,
                 // so the alert says what happened instead.)
                 let text = if msg.kind == 67 { crate::i18n::tr("Accepted your friend request.").to_string() } else { msg.content.clone() };
-                let alert = (self.store.should_alert(&msg) && !ephemeral).then(|| (msg.guild_id, self.store.nick_in(None, Some(channel), author).unwrap_or_else(|| msg.display_name().to_string()), text));
+                let embed = Self::embed_alert_text(&msg.embeds);
+                let alert = (self.store.should_alert(&msg) && !ephemeral).then(|| (msg.guild_id, self.store.nick_in(None, Some(channel), author).unwrap_or_else(|| msg.display_name().to_string()), text, embed));
                 if let Some(c) = self.store.channels.get_mut(&channel).filter(|_| !ephemeral) {
                     c.last_message_id = Some(msg.id);
                 }
@@ -1990,8 +1991,8 @@ impl RustCord {
                 } else if pings {
                     self.store.read_states.entry(channel).or_default().mentions += 1;
                 }
-                if let Some((guild, who, text)) = alert {
-                    self.message_alert(guild, channel, author, &who, &text);
+                if let Some((guild, who, text, embed)) = alert {
+                    self.message_alert(guild, channel, author, &who, &text, embed);
                 }
             }
             // Your settings changed (here or in another Discord app).
@@ -3492,9 +3493,30 @@ impl RustCord {
         crate::ui::SPOILERS.store(spoilers, std::sync::atomic::Ordering::Relaxed);
     }
 
+    /// A message's first embed as the title and description a notification
+    /// shows, like Discord's do: both, either, or (for a bare link embed) the
+    /// URL. None with nothing to show.
+    fn embed_alert_text(embeds: &[Embed]) -> Option<(String, String)> {
+        let e = embeds.first()?;
+        // A toast shows a few lines: clip a long description like Discord's
+        // notifications do once the text runs past them.
+        let clip = |s: &str| {
+            let s = s.trim();
+            if s.chars().count() <= 200 { s.to_string() } else { format!("{}…", s.chars().take(200).collect::<String>()) }
+        };
+        let title = e.title.as_deref().map(str::trim).filter(|t| !t.is_empty());
+        let desc = e.description.as_deref().map(str::trim).filter(|d| !d.is_empty());
+        match (title, desc) {
+            (Some(t), Some(d)) => Some((t.to_string(), clip(d))),
+            (Some(t), None) => Some((t.to_string(), String::new())),
+            (None, Some(d)) => Some((String::new(), clip(d))),
+            (None, None) => e.url.as_deref().map(str::trim).filter(|u| !u.is_empty()).map(|u| (u.to_string(), String::new())),
+        }
+    }
+
     /// A DM or a mention arrived: the Windows notification and the sound
     /// (Settings → Notifications), unless you're looking at that channel.
-    fn message_alert(&mut self, guild: Option<Id>, channel: Id, author: Id, who: &str, text: &str) {
+    fn message_alert(&mut self, guild: Option<Id>, channel: Id, author: Id, who: &str, text: &str, embed: Option<(String, String)>) {
         let muted = self.store.channel_muted(channel) || guild.is_some_and(|g| self.store.guild_muted(g));
         let blocked = self.store.relationships.get(&author).is_some_and(|r| r.kind == 2 || r.user_ignored);
         if muted || blocked || self.store.my_status == "dnd" {
@@ -3535,7 +3557,21 @@ impl RustCord {
             }
         }
         body.push_str(rest);
-        let body = if body.trim().is_empty() { crate::i18n::tr("Sent an attachment").to_string() } else { body };
+        // An empty text is a file, a sticker or (most often) a message that
+        // is just an embed: an embed shows its title and description, like
+        // Discord's notifications do, and only the rest says a file arrived.
+        let body = if !body.trim().is_empty() {
+            body
+        } else if let Some((title, desc)) = embed.filter(|(t, d)| !t.is_empty() || !d.is_empty()) {
+            match (title.is_empty(), desc.is_empty()) {
+                (false, false) => format!("{title}\n{desc}"),
+                (false, true) => title,
+                (true, false) => desc,
+                (true, true) => crate::i18n::tr("Sent an attachment").to_string(),
+            }
+        } else {
+            crate::i18n::tr("Sent an attachment").to_string()
+        };
         self.notified = Some((guild, channel));
         crate::tray::notify(&title, &body);
     }
