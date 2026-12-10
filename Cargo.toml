@@ -7,7 +7,7 @@ members = ["crates/discord", "crates/rencord", "crates/voice", "apps/rustcord", 
 default-members = ["crates/discord", "crates/rencord", "crates/voice", "apps/rustcord"]
 
 [workspace.package]
-version = "0.4.55"
+version = "0.4.56"
 edition = "2021"
 license = "PolyForm-Noncommercial-1.0.0"
 # The oldest Rust that builds RustCord (Arc::new_zeroed_slice, in net_images.rs).

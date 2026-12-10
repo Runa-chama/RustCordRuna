@@ -1728,7 +1728,7 @@ mod chosen_font_tests {
         theme.chosen_code = Some(family("Code", weights));
         let mut fonts = FontDefinitions::default();
         add_chosen_fonts(&mut fonts, &theme);
-        assert_eq!(fonts.font_data["chosen-code:C:\\Windows\\Fonts\\arial.ttf#0"].only, None);
+        assert!(fonts.font_data["chosen-code:C:\\Windows\\Fonts\\arial.ttf#0"].only.is_none());
     }
 
     #[test]

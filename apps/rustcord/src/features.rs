@@ -428,8 +428,10 @@ pub struct LocalPrefs {
     /// had it off as `close_to_tray`; a new name, so the default reaches
     /// everyone that file already says "off" for.)
     pub minimize_to_tray: bool,
-    /// Start in the notification area, with no window: on Windows the Run
-    /// key at sign-in starts RustCordRuna with `--background`, to the same end.
+    /// Start in the notification area at Windows sign-in, with no window.
+    /// This is only the sign-in registration's record: a normal launch
+    /// always shows the window, and `--background` (what the Run key
+    /// passes at sign-in) is what starts it hidden.
     pub start_in_tray: bool,
     /// Windows' own title bar and frame instead of RustCord's (Windows).
     /// None until chosen: RustCord's, unless the start-up check found the
@@ -684,20 +686,6 @@ pub fn windows_title_bar(dir: Option<&Path>) -> bool {
     dir.and_then(|d| std::fs::read_to_string(d.join("prefs.json")).ok())
         .and_then(|s| serde_json::from_str::<Saved>(&s).ok())
         .and_then(|s| s.windows_title_bar)
-        .unwrap_or(false)
-}
-
-/// The saved "Start in the System Tray", read before the window is made (see
-/// `windows_title_bar`), so it can be made invisible from the start.
-pub fn starts_in_tray(dir: Option<&Path>) -> bool {
-    #[derive(Default, serde::Deserialize)]
-    #[serde(default)]
-    struct Saved {
-        start_in_tray: bool,
-    }
-    dir.and_then(|d| std::fs::read_to_string(d.join("prefs.json")).ok())
-        .and_then(|s| serde_json::from_str::<Saved>(&s).ok())
-        .map(|s| s.start_in_tray)
         .unwrap_or(false)
 }
 

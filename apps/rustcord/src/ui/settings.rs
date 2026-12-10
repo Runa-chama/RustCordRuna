@@ -2916,7 +2916,7 @@ impl RustCord {
                     self.save_prefs();
                 }
                 let starts_in_tray = self.prefs.start_in_tray || (cfg!(windows) && crate::features::starts_with_windows());
-                if let Some(v) = toggle_row(ui, t, "Start in the System Tray", "Opens in the notification area with no window — including when Windows starts it at sign-in.", starts_in_tray) {
+                if let Some(v) = toggle_row(ui, t, "Start in the System Tray at Sign-in", "Windows starts RustCordRuna in the notification area, with no window. Launching it yourself still shows the window.", starts_in_tray) {
                     self.prefs.start_in_tray = v;
                     if cfg!(windows) && !crate::features::set_starts_with_windows(v) {
                         log::warn!("settings: couldn't change the sign-in start in the registry");

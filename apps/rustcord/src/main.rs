@@ -91,9 +91,13 @@ fn main() -> eframe::Result<()> {
     diagnostics::idle::start();
     i18n::init();
     let demo = std::env::args().any(|a| a == "--demo");
-    // Windows' sign-in start (`features::set_starts_with_windows`).
+    // Windows' sign-in start (`features::set_starts_with_windows`). Only
+    // that passes `--background`: a normal launch (the Start menu, a
+    // shortcut, the command line) always shows its window, whatever the
+    // "Start in the System Tray" setting says, so starting hidden is the
+    // sign-in start's alone.
     let background = std::env::args().any(|a| a == "--background");
-    let start_hidden = !demo && (background || features::starts_in_tray(paths::config_dir().as_deref()));
+    let start_hidden = !demo && background;
     // The network thread and the saved login's session start now, while the
     // window, its GPU context and the fonts are being set up.
     let backend = backend::Backend::spawn(demo);

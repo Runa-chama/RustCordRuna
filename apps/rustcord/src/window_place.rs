@@ -18,7 +18,9 @@ pub struct Placement {
 
 /// Where it is kept. Test windows (`RUSTCORD_KEEP_OTHERS`) and the demo keep
 /// none, so they never move yours, unless given their own
-/// `RUSTCORD_DEV_WINDOW` file.
+/// `RUSTCORD_DEV_WINDOW` file. Bad placements (the minimized off-screen
+/// position, a thumbnail-sized window — both seen after tray round-trips)
+/// are dropped on load, so the window opens at its made size instead.
 pub fn file(demo: bool) -> Option<PathBuf> {
     if let Some(f) = crate::diagnostics::dev_var_os("RUSTCORD_DEV_WINDOW") {
         return Some(f.into());
@@ -30,12 +32,26 @@ pub fn file(demo: bool) -> Option<PathBuf> {
 }
 
 pub fn load(file: Option<&Path>) -> Option<Placement> {
-    file.and_then(|f| std::fs::read_to_string(f).ok()).and_then(|s| serde_json::from_str(&s).ok())
+    let place: Placement = file.and_then(|f| std::fs::read_to_string(f).ok()).and_then(|s| serde_json::from_str(&s).ok())?;
+    place.usable().then_some(place)
+}
+
+impl Placement {
+    /// A placement a window can actually be used at. The off-screen
+    /// minimized position and a thumbnail-sized window (both seen in
+    /// `window.json` after tray round-trips) are not: such a window
+    /// opens as a sliver nobody can use, so it is dropped and the
+    /// window opens at its made size instead.
+    fn usable(&self) -> bool {
+        self.width >= 640 && self.height >= 400 && self.x > -30000 && self.y > -30000
+    }
 }
 
 pub fn save(file: Option<&Path>, place: &Placement) {
     if let Some(f) = file {
-        crate::features::write_json(f, place);
+        if place.usable() {
+            crate::features::write_json(f, place);
+        }
     }
 }
 
@@ -162,6 +178,16 @@ mod tests {
         assert_eq!(fit(&off_the_edge, SECOND, false), [3180, 0, 1300, 800]);
         let too_big = Placement { x: 2500, y: 0, width: 2500, height: 1400, maximized: true };
         assert_eq!(fit(&too_big, SECOND, false), [2560, 0, 1920, 1000]);
+    }
+
+    #[test]
+    fn an_unusable_placement_is_not_kept() {
+        // The minimized off-screen position, and a thumbnail-sized
+        // window: both seen in window.json after tray round-trips.
+        assert!(!Placement { x: -32000, y: -32000, width: 237, height: 39, maximized: false }.usable());
+        assert!(!Placement { x: 0, y: 0, width: 200, height: 100, maximized: false }.usable());
+        assert!(Placement { x: 100, y: 80, width: 1280, height: 800, maximized: false }.usable());
+        assert!(Placement { x: -2000, y: 0, width: 1280, height: 800, maximized: false }.usable(), "a second monitor left of the primary");
     }
 
     #[test]

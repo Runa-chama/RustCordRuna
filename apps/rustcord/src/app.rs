@@ -621,12 +621,13 @@ impl RustCord {
         let nav = crate::features::load_nav(crate::features::nav_file(session.as_ref().map(|(id, _)| *id)).as_deref());
         let tray = crate::tray::start(cc.egui_ctx.clone());
         let tray_usable = tray.is_some();
-        // Starting in the notification area (`--background`, or the setting):
-        // the window was made invisible (main.rs); `update` hides it for real
-        // once its handle is known. With no tray icon it must show instead,
-        // not stay hidden with nowhere to bring it back from.
-        let start_hidden = !demo && (background || prefs.start_in_tray) && tray_usable;
-        if !demo && (background || prefs.start_in_tray) && !tray_usable {
+        // Starting in the notification area (`--background`, which is how
+        // the Windows sign-in start launches RustCordRuna): the window was
+        // made invisible (main.rs); `update` hides it for real once its
+        // handle is known. With no tray icon it must show instead, not
+        // stay hidden with nowhere to bring it back from.
+        let start_hidden = !demo && background && tray_usable;
+        if !demo && background && !tray_usable {
             cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
         }
         let window_file = crate::window_place::file(demo);
