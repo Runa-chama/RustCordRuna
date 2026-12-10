@@ -3560,5 +3560,5 @@
   "Windows starts RustCordRuna in the notification area, with no window. Launching it yourself still shows the window.": "ウィンドウを表示せず通知領域に入った状態で起動します。自分で起動したときはウィンドウが表示されます。",
   "Speaking": "発言中",
   "Speaking Overlay": "発言中オーバーレイ",
-  "Shows a small window naming everyone talking in your call. It stays in front of other windows, but a fullscreen game can still cover it.": "通話で誰が発言しているか名前を表示する小さいウィンドウです。他のウィンドウの前に表示されますが、全画面表示のゲームに隠れる場合があります。"
+  "While in a call, shows a small translucent window with everyone's avatar and name (a green edge while talking). Drag it to move it; it stays in front of other windows, but a fullscreen game can still cover it.": "通話中は、半透明の小さいウィンドウに全員のアイコンと名前を表示します（発言中はアイコンの縁が緑になります）。ドラッグで移動できます。他のウィンドウの前に表示されますが、全画面表示のゲームに隠れる場合があります。"
 }

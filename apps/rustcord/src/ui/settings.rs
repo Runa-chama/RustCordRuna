@@ -3529,7 +3529,7 @@ impl RustCord {
 
         section(ui, t, 2, "Streaming");
         self.proto_toggle(ui, t, &[5, 10], "Show Stream Previews", "Allows others to see a preview of your stream before they join.", true, false, true);
-        if let Some(v) = toggle_row(ui, t, "Speaking Overlay", "Shows a small window naming everyone talking in your call. It stays in front of other windows, but a fullscreen game can still cover it.", self.voice_ui.prefs.show_speaking_overlay) {
+        if let Some(v) = toggle_row(ui, t, "Speaking Overlay", "While in a call, shows a small translucent window with everyone's avatar and name (a green edge while talking). Drag it to move it; it stays in front of other windows, but a fullscreen game can still cover it.", self.voice_ui.prefs.show_speaking_overlay) {
             self.voice_ui.prefs.show_speaking_overlay = v;
             self.voice_ui.changed();
         }

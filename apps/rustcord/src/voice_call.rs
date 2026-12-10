@@ -45,9 +45,18 @@ const LEAVE_WAIT: Duration = Duration::from_secs(3);
 /// A call that stayed up this long starts its next drop from the first attempt again.
 const STABLE_AFTER: Duration = Duration::from_secs(30);
 
-/// The speaking overlay's own window and what it last showed, handed over
+/// One person in the speaking overlay: who, their display name and avatar,
+/// and whether they are talking right now (their avatar edge is green then).
+#[derive(Clone)]
+struct OverlayPerson {
+    name: String,
+    avatar: Option<String>,
+    speaking: bool,
+}
+
+/// The speaking overlay's own window and who it last showed, handed over
 /// by the main window each pass (its callback runs with only the context).
-static SPEAKING_OVERLAY: Mutex<Option<(bool, Vec<String>)>> = Mutex::new(None);
+static SPEAKING_OVERLAY: Mutex<Option<(bool, Vec<OverlayPerson>)>> = Mutex::new(None);
 const SPEAKING_OVERLAY_ID: &str = "rustcord-speaking-overlay";
 
 /// Call generations: each `VoiceConnect` gets a new one and its events carry it, so the
@@ -1137,23 +1146,24 @@ impl RustCord {
         self.voice.as_ref().is_some_and(|v| v.speaking.contains(&user.0))
     }
 
-    /// The people talking in the current call, by display name (you first
-    /// when you're talking). Empty when nobody is: the overlay hides then.
-    fn speaking_names(&self) -> Vec<String> {
+    /// Everyone in the current call for the speaking overlay (you first):
+    /// display name, avatar and whether they are talking. Empty outside a
+    /// connected call: the overlay then hides.
+    fn overlay_people(&self) -> Vec<OverlayPerson> {
         let Some(v) = self.voice.as_ref() else { return Vec::new() };
-        if !v.connected || v.speaking.is_empty() {
+        if !v.connected {
             return Vec::new();
         }
         let me = self.store.me_id();
         let user = |id: Id| if Some(id) == me { self.store.me.clone() } else { self.store.users.get(&id).cloned() };
-        let mut names: Vec<String> = Vec::new();
+        let mut people: Vec<OverlayPerson> = Vec::new();
         let mut push = |id: Id| {
-            if v.speaking.contains(&id.0) {
-                let name = user(id).map(|u| self.store.name_in(v.guild, Some(v.channel), &u)).unwrap_or_else(|| crate::i18n::tr("unknown-user").into());
-                if !names.contains(&name) {
-                    names.push(name);
-                }
+            let found = user(id);
+            let name = found.as_ref().map(|u| self.store.name_in(v.guild, Some(v.channel), u)).unwrap_or_else(|| crate::i18n::tr("unknown-user").into());
+            if people.iter().any(|p| p.name == name) {
+                return;
             }
+            people.push(OverlayPerson { name, avatar: found.as_ref().map(|u| u.avatar_or_default(64)), speaking: v.speaking.contains(&id.0) });
         };
         if let Some(me) = me {
             push(me);
@@ -1163,18 +1173,20 @@ impl RustCord {
                 push(*id);
             }
         }
-        names
+        people
     }
 
-    /// The speaking overlay: a small always-on-top window naming everyone
-    /// talking in this call, shown only while it is on and someone is.
-    /// Unlike Discord's game overlay (drawn inside the game) it is just a
-    /// window, so a fullscreen game may still cover it.
+    /// The speaking overlay: a small always-on-top window listing everyone
+    /// in this call (avatar, name; a green avatar edge while talking),
+    /// shown for the whole call. Dragging anywhere on it moves the window
+    /// smoothly (the OS drag, `StartDrag`). Unlike Discord's game overlay
+    /// (drawn inside the game) it is just a window, so a fullscreen game
+    /// may still cover it.
     pub fn speaking_overlay(&self, ctx: &egui::Context) {
-        let names = self.voice_ui.prefs.show_speaking_overlay.then(|| self.speaking_names()).unwrap_or_default();
-        let show = !names.is_empty();
+        let people = self.voice_ui.prefs.show_speaking_overlay.then(|| self.overlay_people()).unwrap_or_default();
+        let show = !people.is_empty();
         if let Ok(mut slot) = SPEAKING_OVERLAY.lock() {
-            *slot = Some((show, names));
+            *slot = Some((show, people));
         }
         if !show {
             return;
@@ -1184,8 +1196,8 @@ impl RustCord {
             id,
             egui::ViewportBuilder::default()
                 .with_title(crate::i18n::tr("Speaking"))
-                .with_inner_size([260.0, 120.0])
-                .with_min_inner_size([180.0, 56.0])
+                .with_inner_size([260.0, 140.0])
+                .with_min_inner_size([200.0, 64.0])
                 .with_max_inner_size([520.0, 520.0])
                 .with_resizable(true)
                 .with_decorations(false)
@@ -1421,39 +1433,53 @@ impl RustCord {
     }
 }
 
-/// What the speaking overlay draws: the names the main window last handed
-/// over, each on its own line behind a green speaking dot.
+/// What the speaking overlay draws: everyone the main window last handed
+/// over, each row an avatar (green edge while talking) and a name, over a
+/// translucent panel. Dragging anywhere on it moves the window (the OS
+/// drag, smoothly, with no per-frame jumps).
 fn speaking_overlay_body(ctx: &egui::Context, ui: &mut Ui) {
-    let names = SPEAKING_OVERLAY.lock().ok().and_then(|slot| slot.as_ref().filter(|(show, _)| *show).map(|(_, names)| names.clone())).unwrap_or_default();
+    let people = SPEAKING_OVERLAY.lock().ok().and_then(|slot| slot.as_ref().filter(|(show, _)| *show).map(|(_, people)| people.clone())).unwrap_or_default();
     let t = crate::ui::select::theme(ctx);
-    let shown = !names.is_empty();
+    let shown = !people.is_empty();
     ctx.set_visuals(egui::Visuals::dark());
     if !shown {
         ui.set_width(1.0);
         ui.set_height(1.0);
         return;
     }
-    Frame::none()
-        .fill(t.bg_floating)
+    let response = Frame::none()
+        .fill(Color32::from_rgba_premultiplied(t.bg_floating.r(), t.bg_floating.g(), t.bg_floating.b(), 200))
         .rounding(10.0)
         .stroke(Stroke::new(1.0_f32, t.border_subtle))
         .shadow(egui::epaint::Shadow { offset: vec2(0.0, 6.0), blur: 20.0, spread: 0.0, color: Color32::from_black_alpha(120) })
         .inner_margin(Margin::same(10.0))
         .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 5.0;
+            ui.spacing_mut().item_spacing.y = 6.0;
             let font = crate::style::medium(14.0);
-            for name in &names {
+            for person in &people {
                 ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 7.0;
-                    let (rect, _) = ui.allocate_exact_size(vec2(9.0, 9.0), Sense::hover());
-                    ui.painter().circle_filled(rect.center(), 4.5, VOICE_GREEN);
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    let av = Rect::from_center_size(pos2(ui.cursor().left() + 16.0, ui.cursor().center().y), vec2(32.0, 32.0));
+                    let (_, _) = ui.allocate_exact_size(vec2(32.0, 32.0), Sense::hover());
+                    if person.speaking {
+                        ui.painter().circle_stroke(av.center(), 17.5, Stroke::new(3.0_f32, VOICE_GREEN));
+                    }
+                    crate::ui::paint_avatar(ui, av, person.avatar.clone(), &person.name);
                     let max_w = (ui.available_width() - 16.0).max(24.0);
-                    let name = crate::ui::elide_text_emoji(ui, name, &font, max_w);
+                    let name = crate::ui::elide_text_emoji(ui, &person.name, &font, max_w);
                     let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover());
                     crate::ui::paint_text_emoji(ui, ui.painter(), pos2(line.left(), line.center().y), &name, font.clone(), t.text_normal);
                 });
             }
-        });
+        })
+        .response;
+    let drag = ui.interact(response.rect, egui::Id::new("speaking_overlay_drag"), Sense::click_and_drag());
+    if drag.drag_started() {
+        ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+    }
+    if drag.dragged() {
+        ctx.request_repaint();
+    }
 }
 
 /// Ping over the last five minutes: a green line with a soft fill, ms on the
