@@ -1196,8 +1196,8 @@ impl RustCord {
             id,
             egui::ViewportBuilder::default()
                 .with_title(crate::i18n::tr("Speaking"))
-                .with_inner_size([260.0, 140.0])
-                .with_min_inner_size([200.0, 64.0])
+                .with_inner_size([260.0, 120.0])
+                .with_min_inner_size([200.0, 56.0])
                 .with_max_inner_size([520.0, 520.0])
                 .with_resizable(true)
                 .with_decorations(false)
@@ -1436,7 +1436,10 @@ impl RustCord {
 /// What the speaking overlay draws: everyone the main window last handed
 /// over, each row an avatar (green edge while talking) and a name, over a
 /// translucent panel. Dragging anywhere on it moves the window (the OS
-/// drag, smoothly, with no per-frame jumps).
+/// drag, smoothly, with no per-frame jumps). The window is sized to this
+/// content each frame (`InnerSize`), so no clear-coloured border is left
+/// around it; the app's clear color is transparent, so the panel's alpha
+/// shows what is behind the window instead of a black fill.
 fn speaking_overlay_body(ctx: &egui::Context, ui: &mut Ui) {
     let people = SPEAKING_OVERLAY.lock().ok().and_then(|slot| slot.as_ref().filter(|(show, _)| *show).map(|(_, people)| people.clone())).unwrap_or_default();
     let t = crate::ui::select::theme(ctx);
@@ -1448,7 +1451,7 @@ fn speaking_overlay_body(ctx: &egui::Context, ui: &mut Ui) {
         return;
     }
     let response = Frame::none()
-        .fill(Color32::from_rgba_premultiplied(t.bg_floating.r(), t.bg_floating.g(), t.bg_floating.b(), 200))
+        .fill(t.bg_floating.gamma_multiply(0.78))
         .rounding(10.0)
         .stroke(Stroke::new(1.0_f32, t.border_subtle))
         .shadow(egui::epaint::Shadow { offset: vec2(0.0, 6.0), blur: 20.0, spread: 0.0, color: Color32::from_black_alpha(120) })
@@ -1473,6 +1476,8 @@ fn speaking_overlay_body(ctx: &egui::Context, ui: &mut Ui) {
             }
         })
         .response;
+    let size = response.rect.size() + vec2(2.0, 2.0);
+    ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
     let drag = ui.interact(response.rect, egui::Id::new("speaking_overlay_drag"), Sense::click_and_drag());
     if drag.drag_started() {
         ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);

@@ -4223,6 +4223,14 @@ impl RustCord {
 }
 
 impl eframe::App for RustCord {
+    /// Transparent, so the speaking overlay's viewport (the one window
+    /// made transparent) shows its translucent panel over whatever is
+    /// behind it instead of a near-black clear colour around it. The
+    /// main window paints its own background every frame.
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        egui::Color32::TRANSPARENT.to_normalized_gamma_f32()
+    }
+
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
         // Minimized or in the tray, the window is a 160 x 28 sliver: lay out
         // at the size it had instead, so nothing gets squeezed (or dropped
