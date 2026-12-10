@@ -12,6 +12,7 @@ use discord::model::Id;
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Frame, Margin, Order, Rect, RichText, Sense, Stroke, Ui};
 use serde_json::Value;
 use std::collections::{HashSet, VecDeque};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 /// Ping samples kept for the stats graph: five minutes at the voice heartbeat's 5 s.
@@ -43,6 +44,11 @@ const REJOIN_BACKOFF: [Duration; 5] =
 const LEAVE_WAIT: Duration = Duration::from_secs(3);
 /// A call that stayed up this long starts its next drop from the first attempt again.
 const STABLE_AFTER: Duration = Duration::from_secs(30);
+
+/// The speaking overlay's own window and what it last showed, handed over
+/// by the main window each pass (its callback runs with only the context).
+static SPEAKING_OVERLAY: Mutex<Option<(bool, Vec<String>)>> = Mutex::new(None);
+const SPEAKING_OVERLAY_ID: &str = "rustcord-speaking-overlay";
 
 /// Call generations: each `VoiceConnect` gets a new one and its events carry it, so the
 /// last call's late "disconnected" (after a channel switch or a voice server move) can't
@@ -200,6 +206,9 @@ pub struct VoicePrefs {
     pub local_mutes: HashSet<u64>,
     /// Call view "Show Non-Video Participants".
     pub show_non_video: bool,
+    /// A small always-on-top window during a call naming everyone talking
+    /// (not saved yet when a reset restores the defaults).
+    pub show_speaking_overlay: bool,
     /// Soundboard Volume (0–100 %): how loud sounds play for you.
     pub soundboard_volume: f32,
     /// How often you played each sound (the picker's "Frequently Used").
@@ -239,6 +248,7 @@ impl Default for VoicePrefs {
             stream_volumes: Default::default(),
             local_mutes: Default::default(),
             show_non_video: true,
+            show_speaking_overlay: false,
             soundboard_volume: 100.0,
             sound_uses: Default::default(),
             push_to_talk: false,
@@ -1127,6 +1137,70 @@ impl RustCord {
         self.voice.as_ref().is_some_and(|v| v.speaking.contains(&user.0))
     }
 
+    /// The people talking in the current call, by display name (you first
+    /// when you're talking). Empty when nobody is: the overlay hides then.
+    fn speaking_names(&self) -> Vec<String> {
+        let Some(v) = self.voice.as_ref() else { return Vec::new() };
+        if !v.connected || v.speaking.is_empty() {
+            return Vec::new();
+        }
+        let me = self.store.me_id();
+        let user = |id: Id| if Some(id) == me { self.store.me.clone() } else { self.store.users.get(&id).cloned() };
+        let mut names: Vec<String> = Vec::new();
+        let mut push = |id: Id| {
+            if v.speaking.contains(&id.0) {
+                let name = user(id).map(|u| self.store.name_in(v.guild, Some(v.channel), &u)).unwrap_or_else(|| crate::i18n::tr("unknown-user").into());
+                if !names.contains(&name) {
+                    names.push(name);
+                }
+            }
+        };
+        if let Some(me) = me {
+            push(me);
+        }
+        if let Some(ids) = self.store.voice.get(&v.channel) {
+            for id in ids {
+                push(*id);
+            }
+        }
+        names
+    }
+
+    /// The speaking overlay: a small always-on-top window naming everyone
+    /// talking in this call, shown only while it is on and someone is.
+    /// Unlike Discord's game overlay (drawn inside the game) it is just a
+    /// window, so a fullscreen game may still cover it.
+    pub fn speaking_overlay(&self, ctx: &egui::Context) {
+        let names = self.voice_ui.prefs.show_speaking_overlay.then(|| self.speaking_names()).unwrap_or_default();
+        let show = !names.is_empty();
+        if let Ok(mut slot) = SPEAKING_OVERLAY.lock() {
+            *slot = Some((show, names));
+        }
+        if !show {
+            return;
+        }
+        let id = egui::ViewportId::from_hash_of(SPEAKING_OVERLAY_ID);
+        ctx.show_viewport_immediate(
+            id,
+            egui::ViewportBuilder::default()
+                .with_title(crate::i18n::tr("Speaking"))
+                .with_inner_size([260.0, 120.0])
+                .with_min_inner_size([180.0, 56.0])
+                .with_max_inner_size([520.0, 520.0])
+                .with_resizable(true)
+                .with_decorations(false)
+                .with_transparent(true)
+                .with_window_level(egui::viewport::WindowLevel::AlwaysOnTop),
+            |ctx, class| {
+                if matches!(class, egui::ViewportClass::Embedded) {
+                    egui::Window::new(crate::i18n::tr("Speaking")).id(egui::Id::new("speaking_overlay_embedded")).show(ctx, |ui| speaking_overlay_body(ctx, ui));
+                } else {
+                    egui::CentralPanel::default().frame(Frame::none()).show(ctx, |ui| speaking_overlay_body(ctx, ui));
+                }
+            },
+        );
+    }
+
     /// When Rencord's CallTimer counts from: the call's connection, while
     /// it's up and the plugin is on (the panel is a line taller then).
     pub fn call_timer_since(&self) -> Option<Instant> {
@@ -1345,6 +1419,41 @@ impl RustCord {
             }
         }
     }
+}
+
+/// What the speaking overlay draws: the names the main window last handed
+/// over, each on its own line behind a green speaking dot.
+fn speaking_overlay_body(ctx: &egui::Context, ui: &mut Ui) {
+    let names = SPEAKING_OVERLAY.lock().ok().and_then(|slot| slot.as_ref().filter(|(show, _)| *show).map(|(_, names)| names.clone())).unwrap_or_default();
+    let t = crate::ui::select::theme(ctx);
+    let shown = !names.is_empty();
+    ctx.set_visuals(egui::Visuals::dark());
+    if !shown {
+        ui.set_width(1.0);
+        ui.set_height(1.0);
+        return;
+    }
+    Frame::none()
+        .fill(t.bg_floating)
+        .rounding(10.0)
+        .stroke(Stroke::new(1.0_f32, t.border_subtle))
+        .shadow(egui::epaint::Shadow { offset: vec2(0.0, 6.0), blur: 20.0, spread: 0.0, color: Color32::from_black_alpha(120) })
+        .inner_margin(Margin::same(10.0))
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 5.0;
+            let font = crate::style::medium(14.0);
+            for name in &names {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 7.0;
+                    let (rect, _) = ui.allocate_exact_size(vec2(9.0, 9.0), Sense::hover());
+                    ui.painter().circle_filled(rect.center(), 4.5, VOICE_GREEN);
+                    let max_w = (ui.available_width() - 16.0).max(24.0);
+                    let name = crate::ui::elide_text_emoji(ui, name, &font, max_w);
+                    let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover());
+                    crate::ui::paint_text_emoji(ui, ui.painter(), pos2(line.left(), line.center().y), &name, font.clone(), t.text_normal);
+                });
+            }
+        });
 }
 
 /// Ping over the last five minutes: a green line with a soft fill, ms on the

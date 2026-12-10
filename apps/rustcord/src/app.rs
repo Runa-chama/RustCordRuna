@@ -4383,6 +4383,7 @@ impl eframe::App for RustCord {
         self.spam_warnings_ui(ctx);
         self.leaving_ui(ctx);
         self.incoming_call_ui(ctx);
+        self.speaking_overlay(ctx);
         self.toasts_ui(ctx);
         // Discord's locale arrived (READY) or was changed: its CJK fonts first.
         crate::style::fonts_follow_language(ctx);
