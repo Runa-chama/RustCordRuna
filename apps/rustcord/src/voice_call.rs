@@ -58,6 +58,12 @@ struct OverlayPerson {
 /// by the main window each pass (its callback runs with only the context).
 static SPEAKING_OVERLAY: Mutex<Option<(bool, Vec<OverlayPerson>)>> = Mutex::new(None);
 const SPEAKING_OVERLAY_ID: &str = "rustcord-speaking-overlay";
+/// The speaking overlay's window: a fixed width, one row's height, the
+/// panel's inner margin, and how tall the list gets before it scrolls.
+const OVERLAY_W: f32 = 260.0;
+const OVERLAY_ROW: f32 = 36.0;
+const OVERLAY_PAD: f32 = 10.0;
+const OVERLAY_LIST_H: f32 = 320.0;
 
 /// Call generations: each `VoiceConnect` gets a new one and its events carry it, so the
 /// last call's late "disconnected" (after a channel switch or a voice server move) can't
@@ -1197,9 +1203,7 @@ impl RustCord {
             egui::ViewportBuilder::default()
                 .with_title(crate::i18n::tr("Speaking"))
                 .with_inner_size([260.0, 120.0])
-                .with_min_inner_size([200.0, 56.0])
-                .with_max_inner_size([520.0, 520.0])
-                .with_resizable(true)
+                .with_resizable(false)
                 .with_decorations(false)
                 .with_transparent(true)
                 .with_window_level(egui::viewport::WindowLevel::AlwaysOnTop),
@@ -1433,57 +1437,67 @@ impl RustCord {
     }
 }
 
-/// What the speaking overlay draws: everyone the main window last handed
-/// over, each row an avatar (green edge while talking) and a name, over a
-/// translucent panel. Dragging anywhere on it moves the window (the OS
-/// drag, smoothly, with no per-frame jumps). The window is sized to this
-/// content each frame (`InnerSize`), so no clear-coloured border is left
-/// around it; the app's clear color is transparent, so the panel's alpha
-/// shows what is behind the window instead of a black fill.
+/// What the speaking overlay draws: every participant's avatar (a green
+/// edge while they talk) and name over a translucent panel. All sizes come
+/// from the constants above, never from `ui.available_width()`: the window
+/// is sized to them, so the content cannot make the window grow. The panel
+/// is painted at a real alpha over the window's transparent clear colour,
+/// and the window is sized once per change (not every frame, which would
+/// fight the compositor).
 fn speaking_overlay_body(ctx: &egui::Context, ui: &mut Ui) {
     let people = SPEAKING_OVERLAY.lock().ok().and_then(|slot| slot.as_ref().filter(|(show, _)| *show).map(|(_, people)| people.clone())).unwrap_or_default();
     let t = crate::ui::select::theme(ctx);
-    let shown = !people.is_empty();
+    // Nothing of the main window's theme belongs here; and the panel's own
+    // background is the only thing painted (the rest stays transparent).
     ctx.set_visuals(egui::Visuals::dark());
-    if !shown {
-        ui.set_width(1.0);
-        ui.set_height(1.0);
+    ctx.style_mut(|s| s.visuals.panel_fill = Color32::TRANSPARENT);
+    if people.is_empty() {
         return;
     }
-    let response = Frame::none()
-        .fill(t.bg_floating.gamma_multiply(0.78))
-        .rounding(10.0)
-        .stroke(Stroke::new(1.0_f32, t.border_subtle))
-        .shadow(egui::epaint::Shadow { offset: vec2(0.0, 6.0), blur: 20.0, spread: 0.0, color: Color32::from_black_alpha(120) })
-        .inner_margin(Margin::same(10.0))
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 6.0;
-            let font = crate::style::medium(14.0);
-            for person in &people {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    let av = Rect::from_center_size(pos2(ui.cursor().left() + 16.0, ui.cursor().center().y), vec2(32.0, 32.0));
-                    let (_, _) = ui.allocate_exact_size(vec2(32.0, 32.0), Sense::hover());
-                    if person.speaking {
-                        ui.painter().circle_stroke(av.center(), 17.5, Stroke::new(3.0_f32, VOICE_GREEN));
-                    }
-                    crate::ui::paint_avatar(ui, av, person.avatar.clone(), &person.name);
-                    let max_w = (ui.available_width() - 16.0).max(24.0);
-                    let name = crate::ui::elide_text_emoji(ui, &person.name, &font, max_w);
-                    let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover());
-                    crate::ui::paint_text_emoji(ui, ui.painter(), pos2(line.left(), line.center().y), &name, font.clone(), t.text_normal);
-                });
-            }
-        })
-        .response;
-    let size = response.rect.size() + vec2(2.0, 2.0);
-    ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
-    let drag = ui.interact(response.rect, egui::Id::new("speaking_overlay_drag"), Sense::click_and_drag());
-    if drag.drag_started() {
-        ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+    let inner_w = (OVERLAY_W - 2.0 * OVERLAY_PAD).max(1.0);
+    let list_h = people.len() as f32 * OVERLAY_ROW;
+    let visible_h = list_h.min(OVERLAY_LIST_H);
+    let size = vec2(OVERLAY_W, visible_h + 2.0 * OVERLAY_PAD);
+    // Only when it changes: an InnerSize every frame resizes the window
+    // every frame, which is what used to make it grow.
+    let size_id = egui::Id::new("speaking_overlay_size");
+    let bits = [size.x.to_bits(), size.y.to_bits()];
+    if ctx.data(|d| d.get_temp::<[u32; 2]>(size_id)) != Some(bits) {
+        ctx.data_mut(|d| d.insert_temp(size_id, bits));
+        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
     }
-    if drag.dragged() {
-        ctx.request_repaint();
+    let (outer, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
+    // The panel: a real alpha, no drop shadow (a shadow would be painted
+    // inside the window's own bounds and clipped, which showed as a dark
+    // band around the edge).
+    ui.painter().rect(outer.shrink(0.5), 10.0, t.bg_floating.gamma_multiply(0.78), Stroke::new(1.0_f32, t.border_subtle));
+    // The list, scrolled by the wheel when there are more people than fit.
+    let inner = Rect::from_min_size(outer.min + vec2(OVERLAY_PAD, OVERLAY_PAD), vec2(inner_w, visible_h));
+    let list = egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min));
+    let mut ui_inner = ui.new_child(list);
+    egui::ScrollArea::vertical().id_salt("speaking_overlay_scroll").max_height(visible_h).auto_shrink([false, false]).show(&mut ui_inner, |ui| {
+        ui.set_width(inner_w);
+        let (rows, _) = ui.allocate_exact_size(vec2(inner_w, list_h), Sense::hover());
+        let p = ui.painter();
+        let font = crate::style::medium(14.0);
+        for (i, person) in people.iter().enumerate() {
+            let top = rows.top() + i as f32 * OVERLAY_ROW;
+            let center_y = top + OVERLAY_ROW / 2.0;
+            let av = Rect::from_center_size(pos2(rows.left() + 16.0, center_y), vec2(32.0, 32.0));
+            if person.speaking {
+                p.circle_stroke(av.center(), 17.5, Stroke::new(3.0_f32, VOICE_GREEN));
+            }
+            crate::ui::paint_avatar(ui, av, person.avatar.clone(), &person.name);
+            let text_left = av.right() + 8.0;
+            let max_w = (rows.right() - text_left).max(16.0);
+            let name = crate::ui::elide_text_emoji(ui, &person.name, &font, max_w);
+            p.text(pos2(text_left, center_y), Align2::LEFT_CENTER, name, font.clone(), t.text_normal);
+        }
+    });
+    // Dragging anywhere on the panel moves the window with the OS's own
+    // smooth drag (no per-frame jumps).
+    if resp.drag_started() {
+        ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
     }
 }
 
