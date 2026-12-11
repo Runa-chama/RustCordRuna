@@ -56,7 +56,7 @@ struct OverlayPerson {
 
 /// The speaking overlay's own window and who it last showed, handed over
 /// by the main window each pass (its callback runs with only the context).
-static SPEAKING_OVERLAY: Mutex<Option<(bool, Vec<OverlayPerson>)>> = Mutex::new(None);
+static SPEAKING_OVERLAY: Mutex<Option<(bool, Vec<OverlayPerson>, f32)>> = Mutex::new(None);
 const SPEAKING_OVERLAY_ID: &str = "rustcord-speaking-overlay";
 /// The speaking overlay's window: a fixed width, one row's height, the
 /// panel's inner margin, and how tall the list gets before it scrolls.
@@ -224,6 +224,8 @@ pub struct VoicePrefs {
     /// A small always-on-top window during a call naming everyone talking
     /// (not saved yet when a reset restores the defaults).
     pub show_speaking_overlay: bool,
+    /// The speaking overlay panel's opacity, in percent (10–100).
+    pub speaking_overlay_alpha: f32,
     /// Soundboard Volume (0–100 %): how loud sounds play for you.
     pub soundboard_volume: f32,
     /// How often you played each sound (the picker's "Frequently Used").
@@ -264,6 +266,7 @@ impl Default for VoicePrefs {
             local_mutes: Default::default(),
             show_non_video: true,
             show_speaking_overlay: false,
+            speaking_overlay_alpha: 78.0,
             soundboard_volume: 100.0,
             sound_uses: Default::default(),
             push_to_talk: false,
@@ -1192,7 +1195,7 @@ impl RustCord {
         let people = self.voice_ui.prefs.show_speaking_overlay.then(|| self.overlay_people()).unwrap_or_default();
         let show = !people.is_empty();
         if let Ok(mut slot) = SPEAKING_OVERLAY.lock() {
-            *slot = Some((show, people));
+            *slot = Some((show, people, self.voice_ui.prefs.speaking_overlay_alpha));
         }
         if !show {
             return;
@@ -1445,7 +1448,7 @@ impl RustCord {
 /// and the window is sized once per change (not every frame, which would
 /// fight the compositor).
 fn speaking_overlay_body(ctx: &egui::Context, ui: &mut Ui) {
-    let people = SPEAKING_OVERLAY.lock().ok().and_then(|slot| slot.as_ref().filter(|(show, _)| *show).map(|(_, people)| people.clone())).unwrap_or_default();
+    let (people, alpha_pct) = SPEAKING_OVERLAY.lock().ok().and_then(|slot| slot.as_ref().filter(|(show, _, _)| *show).map(|(_, people, alpha)| (people.clone(), *alpha))).unwrap_or((Vec::new(), 78.0));
     let t = crate::ui::select::theme(ctx);
     // Nothing of the main window's theme belongs here; and the panel's own
     // background is the only thing painted (the rest stays transparent).
@@ -1490,7 +1493,7 @@ fn speaking_overlay_body(ctx: &egui::Context, ui: &mut Ui) {
     // The panel: a real alpha, no drop shadow (a shadow would be painted
     // inside the window's own bounds and clipped, which showed as a dark
     // band around the edge).
-    ui.painter().rect(outer.shrink(0.5), 10.0, t.bg_floating.gamma_multiply(0.78), Stroke::new(1.0_f32, t.border_subtle));
+    ui.painter().rect(outer.shrink(0.5), 10.0, t.bg_floating.gamma_multiply((alpha_pct / 100.0).clamp(0.1, 1.0)), Stroke::new(1.0_f32, t.border_subtle));
     // The list, scrolled by the wheel when there are more people than fit.
     let inner = Rect::from_min_size(outer.min + vec2(OVERLAY_PAD, OVERLAY_PAD), vec2(inner_w, visible_h));
     let list = egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min));

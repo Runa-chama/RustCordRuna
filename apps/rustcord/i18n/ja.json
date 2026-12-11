@@ -3563,5 +3563,7 @@
   "While in a call, shows a small translucent window with everyone's avatar and name (a green edge while talking). Drag it to move it; it stays in front of other windows, but a fullscreen game can still cover it.": "通話中は、半透明の小さいウィンドウに全員のアイコンと名前を表示します（発言中はアイコンの縁が緑になります）。ドラッグで移動できます。他のウィンドウの前に表示されますが、全画面表示のゲームに隠れる場合があります。",
   "Picture in Picture": "ピクチャーインピクチャー",
   "Exit Picture in Picture": "ピクチャーインピクチャーを終了",
-  "Return to the stream": "配信画面に戻す"
+  "Return to the stream": "配信画面に戻す",
+  "Overlay Opacity": "オーバーレイの不透明度",
+  "How see-through the speaking overlay's panel is.": "発言中オーバーレイのパネルがどれだけ透けるかを設定します。"
 }

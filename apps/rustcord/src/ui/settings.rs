@@ -3533,6 +3533,15 @@ impl RustCord {
             self.voice_ui.prefs.show_speaking_overlay = v;
             self.voice_ui.changed();
         }
+        if self.voice_ui.prefs.show_speaking_overlay {
+            field_label(ui, t, "Overlay Opacity");
+            let w = ui.available_width().min(420.0);
+            let r = volume_slider(ui, &mut self.voice_ui.prefs.speaking_overlay_alpha, 100.0, w);
+            if r.drag_stopped() || (r.changed() && !r.dragged()) {
+                self.voice_ui.changed();
+            }
+            note(ui, t, "How see-through the speaking overlay's panel is.");
+        }
 
         section(ui, t, 3, "Sounds");
         if let Some(on) = toggle_row(ui, t, "Voice chimes", "A short chime when you mute, unmute, deafen, undeafen, join or leave a call, and when someone joins or leaves yours", self.voice_ui.prefs.sounds) {
