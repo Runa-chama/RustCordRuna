@@ -30,6 +30,11 @@ const SETUP_TIMEOUT: Duration = Duration::from_secs(25);
 /// and decoder, so RustCord keeps it to a few).
 pub const MAX_WATCHING: usize = 4;
 
+/// Set from the PiP window's own callback (which has no access to the app):
+/// its restore button was clicked.
+static PIP_RESTORE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+const PIP_WIDTH: f32 = 480.0;
+
 /// Stream generations (events of a stopped stream are ignored).
 fn next_gen() -> u64 {
     static GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -147,6 +152,11 @@ pub struct GoLiveUi {
     /// Discord's grid view: no stage, every tile the same size, the streams
     /// you watch playing in theirs.
     pub stream_grid: bool,
+    /// The stream in the picture-in-picture window (one at a time).
+    pub pip: Option<Id>,
+    /// The PiP window's last requested inner size, in bits, so `InnerSize`
+    /// is sent only when it changes.
+    pub pip_size: [u32; 2],
 }
 
 /// What happened to one stream on the stage this frame.
@@ -375,6 +385,9 @@ impl RustCord {
         if self.golive_ui.focused == Some(w.streamer) {
             self.golive_ui.focused = None;
         }
+        if self.golive_ui.pip == Some(w.streamer) {
+            self.golive_ui.pip = None;
+        }
         w
     }
 
@@ -399,6 +412,7 @@ impl RustCord {
         self.stop_go_live();
         self.stop_watching();
         self.share_picker = None;
+        self.golive_ui.pip = None;
     }
 
     // ---- gateway ------------------------------------------------------------------
@@ -796,6 +810,7 @@ impl RustCord {
         }
         if on {
             self.golive_ui.focused = Some(streamer);
+            self.golive_ui.pip = None;
         }
         self.ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(on));
     }
@@ -865,6 +880,65 @@ impl RustCord {
                 w.fullscreen = false;
             }
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+        }
+    }
+
+    pub fn open_stream_pip(&mut self, streamer: Id) {
+        self.golive_ui.pip = Some(streamer);
+        self.focus_stream(Some(streamer));
+    }
+
+    pub fn close_stream_pip(&mut self) {
+        self.golive_ui.pip = None;
+        self.ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+    }
+
+    /// The picture-in-picture window: a small always-on-top window with the
+    /// stream, dragged with the mouse, its restore button shown while the
+    /// pointer is on it. Sized once from the stream's aspect ratio (never
+    /// from `ui.available_width()`, which would feed the window's own width
+    /// back into its size and grow it every frame).
+    pub fn stream_pip_ui(&mut self, ctx: &egui::Context) {
+        let Some(streamer) = self.golive_ui.pip else { return };
+        // Gone from the call, or full screen: the PiP goes with them.
+        let Some((tex, size, fullscreen)) = self.watching.iter().find(|w| w.streamer == streamer).map(|w| (w.frame.clone(), w.size, w.fullscreen)) else {
+            self.golive_ui.pip = None;
+            return;
+        };
+        if fullscreen {
+            self.golive_ui.pip = None;
+            return;
+        }
+        self.refresh_frames(ctx);
+        let (tex, size) = (tex.or_else(|| self.watching.iter().find(|w| w.streamer == streamer).and_then(|w| w.frame.clone())), size);
+        let aspect = if size.1 > 0 { size.0 as f32 / size.1 as f32 } else { 16.0 / 9.0 };
+        let aspect = aspect.clamp(0.5, 3.0);
+        let width = PIP_WIDTH;
+        let avail = ctx.screen_rect().height() * 0.4;
+        let height = (width / aspect).min(avail.max(120.0));
+        let want = vec2(width, height);
+        let bits = [want.x.to_bits(), want.y.to_bits()];
+        if self.golive_ui.pip_size != bits {
+            self.golive_ui.pip_size = bits;
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(want));
+        }
+        let id = egui::ViewportId::from_hash_of("rustcord-stream-pip");
+        let title = crate::i18n::tr("Picture in Picture");
+        ctx.show_viewport_immediate(
+            id,
+            egui::ViewportBuilder::default()
+                .with_title(title)
+                .with_inner_size([width, height])
+                .with_resizable(false)
+                .with_decorations(false)
+                .with_transparent(true)
+                .with_window_level(egui::viewport::WindowLevel::AlwaysOnTop),
+            |ctx, class| {
+                pip_body(ctx, class, &tex);
+            },
+        );
+        if PIP_RESTORE.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            self.close_stream_pip();
         }
     }
 
@@ -1235,6 +1309,46 @@ impl RustCord {
         } else if close {
             self.share_picker = None;
         }
+    }
+}
+
+/// The PiP window's content: the picture over black, and a restore button at
+/// the bottom-right while the pointer is over the window. Layout is fixed
+/// (the window's own size), so nothing here can change that size.
+fn pip_body(ctx: &egui::Context, class: egui::ViewportClass, tex: &Option<egui::TextureHandle>) {
+    ctx.set_visuals(egui::Visuals::dark());
+    ctx.style_mut(|s| s.visuals.panel_fill = Color32::TRANSPARENT);
+    let body = |ui: &mut Ui| {
+        let size = ui.available_size();
+        let (rect, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
+        let p = ui.painter_at(rect);
+        p.rect_filled(rect, 8.0, Color32::BLACK);
+        if let Some(tex) = tex {
+            let sz = tex.size_vec2();
+            let scale = (rect.width() / sz.x.max(1.0)).min(rect.height() / sz.y.max(1.0));
+            let pic = Rect::from_center_size(rect.center(), sz * scale);
+            egui::Image::new((tex.id(), pic.size())).paint_at(ui, pic);
+        }
+        let hovered = ui.rect_contains_pointer(rect);
+        let s = ctx.animate_bool_with_time(egui::Id::new("pip_restore"), hovered, 0.12);
+        if s > 0.0 {
+            let b = Rect::from_center_size(pos2(rect.right() - 26.0, rect.bottom() - 26.0), vec2(34.0, 34.0));
+            let r = ui.interact(b, egui::Id::new("pip_restore_btn"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+            let fill = Color32::from_black_alpha((170.0 * s) as u8 + if r.hovered() { 40 } else { 0 });
+            p.circle_filled(b.center(), 17.0 * s, fill);
+            p.text(b.center(), Align2::CENTER_CENTER, "\u{E73F}", crate::style::icon_font(16.0 * s), Color32::from_white_alpha((235.0 * s) as u8));
+            if r.on_hover_text(crate::i18n::tr("Return to the stream")).clicked() {
+                PIP_RESTORE.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
+        if resp.drag_started() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+        }
+    };
+    if matches!(class, egui::ViewportClass::Embedded) {
+        egui::Window::new(crate::i18n::tr("Picture in Picture")).id(egui::Id::new("stream_pip_embedded")).show(ctx, |ui| body(ui));
+    } else {
+        egui::CentralPanel::default().frame(Frame::none()).show(ctx, |ui| body(ui));
     }
 }
 

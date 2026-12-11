@@ -88,6 +88,7 @@ enum Act {
     UserVolume(Id, f32, bool),
     StreamVolume(Id, f32, bool),
     StreamFullscreen(Id),
+    StreamPip(Id),
     WatchStream(Id),
     StopWatching(Id),
     LocalMute(Id),
@@ -539,6 +540,10 @@ impl RustCord {
                                 acts.push(Act::StreamVolume(streamer, v, done));
                             }
                             separator(ui, &t);
+                            let pipped = self.golive_ui.pip == Some(streamer);
+                            if item_row(ui, &t, None, if pipped { "Exit Picture in Picture" } else { "Picture in Picture" }, false).clicked() {
+                                acts.push(Act::StreamPip(streamer));
+                            }
                             if item_row(ui, &t, None, if fullscreen { "Exit Full Screen" } else { "Full Screen" }, false).clicked() {
                                 acts.push(Act::StreamFullscreen(streamer));
                             }
@@ -768,6 +773,14 @@ impl RustCord {
                 Act::StreamVolume(uid, v, done) => self.set_watch_volume(uid, v / 100.0, done),
                 Act::StreamFullscreen(uid) => {
                     self.toggle_watch_fullscreen(uid);
+                    close = true;
+                }
+                Act::StreamPip(uid) => {
+                    if self.golive_ui.pip == Some(uid) {
+                        self.close_stream_pip();
+                    } else {
+                        self.open_stream_pip(uid);
+                    }
                     close = true;
                 }
                 Act::WatchStream(uid) => {

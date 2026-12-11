@@ -419,7 +419,12 @@ impl RustCord {
             });
         }
         if let Some((uid, at)) = menu {
-            self.toggle_voice_menu(super::voice_menu::VoiceMenuKind::User(uid, channel), Rect::from_min_size(at, vec2(1.0, 1.0)));
+            let kind = if watched.iter().any(|(s, _)| *s == uid) {
+                super::voice_menu::VoiceMenuKind::Stream(uid)
+            } else {
+                super::voice_menu::VoiceMenuKind::User(uid, channel)
+            };
+            self.toggle_voice_menu(kind, Rect::from_min_size(at, vec2(1.0, 1.0)));
         }
         if let Some((i, at)) = clicked {
             if watched.iter().any(|(s, _)| *s == tiles[i].id) {
