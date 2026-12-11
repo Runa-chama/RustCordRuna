@@ -33,7 +33,8 @@ pub const MAX_WATCHING: usize = 4;
 /// Set from the PiP window's own callback (which has no access to the app):
 /// its restore button was clicked.
 static PIP_RESTORE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-const PIP_WIDTH: f32 = 480.0;
+pub static PIP_ASPECT: std::sync::Mutex<f32> = std::sync::Mutex::new(16.0 / 9.0);
+pub const PIP_WIDTH: f32 = 480.0;
 
 /// Stream generations (events of a stopped stream are ignored).
 fn next_gen() -> u64 {
@@ -154,9 +155,6 @@ pub struct GoLiveUi {
     pub stream_grid: bool,
     /// The stream in the picture-in-picture window (one at a time).
     pub pip: Option<Id>,
-    /// The PiP window's last requested inner size, in bits, so `InnerSize`
-    /// is sent only when it changes.
-    pub pip_size: [u32; 2],
 }
 
 /// What happened to one stream on the stage this frame.
@@ -913,23 +911,16 @@ impl RustCord {
         let (tex, size) = (tex.or_else(|| self.watching.iter().find(|w| w.streamer == streamer).and_then(|w| w.frame.clone())), size);
         let aspect = if size.1 > 0 { size.0 as f32 / size.1 as f32 } else { 16.0 / 9.0 };
         let aspect = aspect.clamp(0.5, 3.0);
-        let width = PIP_WIDTH;
-        let avail = ctx.screen_rect().height() * 0.4;
-        let height = (width / aspect).min(avail.max(120.0));
-        let want = vec2(width, height);
-        let bits = [want.x.to_bits(), want.y.to_bits()];
-        if self.golive_ui.pip_size != bits {
-            self.golive_ui.pip_size = bits;
-            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(want));
-        }
+        if let Ok(mut a) = PIP_ASPECT.lock() { *a = aspect; }
         let id = egui::ViewportId::from_hash_of("rustcord-stream-pip");
         let title = crate::i18n::tr("Picture in Picture");
         ctx.show_viewport_immediate(
             id,
             egui::ViewportBuilder::default()
                 .with_title(title)
-                .with_inner_size([width, height])
-                .with_resizable(false)
+                .with_inner_size([PIP_WIDTH, PIP_WIDTH / aspect])
+                .with_min_inner_size([240.0, 135.0])
+                .with_resizable(true)
                 .with_decorations(false)
                 .with_transparent(true)
                 .with_window_level(egui::viewport::WindowLevel::AlwaysOnTop),

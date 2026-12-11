@@ -1449,6 +1449,26 @@ fn speaking_overlay_body(ctx: &egui::Context, ui: &mut Ui) {
     let t = crate::ui::select::theme(ctx);
     // Nothing of the main window's theme belongs here; and the panel's own
     // background is the only thing painted (the rest stays transparent).
+    let aspect = crate::golive::PIP_ASPECT.lock().ok().map(|g| *g).unwrap_or(16.0 / 9.0).clamp(0.5, 3.0);
+    // Keep the window on the stream's aspect ratio: when the user resizes,
+    // the axis that moved more decides the other one, so dragging any edge
+    // or corner stays smooth instead of fighting the compositor.
+    let (cur_w, cur_h) = ctx.input(|i| i.viewport().inner_rect.map(|r| (r.width(), r.height())).unwrap_or((crate::golive::PIP_WIDTH, crate::golive::PIP_WIDTH / aspect)));
+    let last = ctx.data(|d| d.get_temp::<[f32; 2]>(egui::Id::new("pip_last_size"))).unwrap_or([cur_w, cur_h]);
+    let (dw, dh) = ((cur_w - last[0]).abs(), (cur_h - last[1]).abs());
+    let (mut nw, mut nh) = if dw >= dh { (cur_w, cur_w / aspect) } else { (cur_h * aspect, cur_h) };
+    if nw < 240.0 {
+        nw = 240.0;
+        nh = (nw / aspect).max(135.0);
+    }
+    if nh < 135.0 {
+        nh = 135.0;
+        nw = (nh * aspect).max(240.0);
+    }
+    if (nw - cur_w).abs() > 1.0 || (nh - cur_h).abs() > 1.0 {
+        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(vec2(nw, nh)));
+    }
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("pip_last_size"), [nw, nh]));
     ctx.set_visuals(egui::Visuals::dark());
     ctx.style_mut(|s| s.visuals.panel_fill = Color32::TRANSPARENT);
     if people.is_empty() {
