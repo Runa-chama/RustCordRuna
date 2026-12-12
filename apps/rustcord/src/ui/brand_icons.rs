@@ -232,7 +232,7 @@ pub fn platform_name(kind: &str) -> String {
     .to_string()
 }
 
-/// What Discord shows under a connection: "Member since 26 Apr 2020", then
+/// What Discord shows under a connection: "Member since 2020/04/26", then
 /// counts such as "12 Games" or "254 Posts  61 Followers".
 pub fn metadata_lines(meta: Option<&serde_json::Value>) -> Vec<String> {
     let Some(m) = meta else { return Vec::new() };
@@ -277,9 +277,9 @@ mod tests {
     #[test]
     fn connection_stats_read_like_discord() {
         let meta = serde_json::json!({ "created_at": "2018-10-03T12:00:00+00:00", "statuses_count": "254", "followers_count": 61 });
-        assert_eq!(metadata_lines(Some(&meta)), vec!["Member since 3 Oct 2018".to_string(), "254 Posts   61 Followers".to_string()]);
+        assert_eq!(metadata_lines(Some(&meta)), vec!["Member since 2018/10/03".to_string(), "254 Posts   61 Followers".to_string()]);
         let steam = serde_json::json!({ "created_at": "2020-04-26T00:00:00", "game_count": "1", "item_count_dota2": "1200" });
-        assert_eq!(metadata_lines(Some(&steam)), vec!["Member since 26 Apr 2020".to_string(), "1 Game   1,200 Dota 2 Items".to_string()]);
+        assert_eq!(metadata_lines(Some(&steam)), vec!["Member since 2020/04/26".to_string(), "1 Game   1,200 Dota 2 Items".to_string()]);
         assert!(metadata_lines(None).is_empty());
     }
 

@@ -1266,7 +1266,7 @@ mod tests {
     #[test]
     fn bitrate_follows_the_channel_within_discords_range() {
         let (handle, receiver) = idle_handle();
-        assert_eq!(receiver.borrow().bitrate, 64_000);
+        assert_eq!(receiver.borrow().bitrate, 80_000);
         handle.set_bitrate(96_000);
         assert_eq!(receiver.borrow().bitrate, 96_000);
         handle.set_bitrate(1_000_000);

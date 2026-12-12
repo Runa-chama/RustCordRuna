@@ -3491,6 +3491,17 @@ impl RustCord {
             .size(13.0)
             .color(t.text_muted),
         );
+        // A sensitivity near the bottom lets room noise through constantly: warn.
+        if self.voice_ui.prefs.input_sensitivity <= -65.0 {
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(crate::i18n::tr(
+                    "Very low: room noise may be sent constantly. Try -55 to -60 dB.",
+                ))
+                .size(13.0)
+                .color(crate::voice_call::VOICE_YELLOW),
+            );
+        }
 
         ui.add_space(16.0);
         subheading(ui, t, "Input Profile");
@@ -3521,6 +3532,17 @@ impl RustCord {
         if let Some(v) = toggle_row(ui, t, "Automatic Gain Control", "Raises a quiet microphone to a steady speaking level.", self.voice_ui.prefs.automatic_gain_control) {
             self.voice_ui.prefs.automatic_gain_control = v;
             self.voice_ui.changed();
+        }
+        if let Some(v) = toggle_row(ui, t, "My Microphone Has Driver Noise Suppression", "Your microphone's driver already runs noise suppression (an APO, like AI noise suppression on some laptops).", self.voice_ui.prefs.driver_dsp) {
+            self.voice_ui.prefs.driver_dsp = v;
+            self.voice_ui.changed();
+        }
+        // Context for stacking the driver's APO with RustCord's own suppression.
+        let driver_dsp = self.voice_ui.prefs.driver_dsp;
+        if driver_dsp && iso {
+            note(ui, t, "Driver noise suppression and Noise Suppression are both on. If your voice sounds robotic or watery, turn one of them off.");
+        } else if driver_dsp {
+            note(ui, t, "Your microphone's driver runs noise suppression. Turning on Noise Suppression would add a second layer on top of it.");
         }
         }
         subheading(ui, t, "Input Mode");

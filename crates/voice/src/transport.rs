@@ -62,8 +62,9 @@ const RECONNECT_BACKOFF: [Duration; 3] = if cfg!(test) {
 /// Each WebSocket open attempt (TCP, TLS and upgrade) gets this long.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Outgoing Opus bitrate until the caller sets the channel's (`Controls::bitrate`).
-/// Discord's default voice channel bitrate is 64 kbit/s.
-pub(crate) const OPUS_BITRATE: i32 = 64_000;
+/// Discord's default voice channel bitrate is 64 kbit/s; RustCord encodes at 80 kbit/s
+/// mono (the microphone is mono) for more headroom at full band.
+pub(crate) const OPUS_BITRATE: i32 = 80_000;
 /// The range a voice channel's bitrate can take (8 kbit/s up to a level 3 server's 384).
 pub(crate) const OPUS_BITRATES: std::ops::RangeInclusive<i32> = 8_000..=384_000;
 /// Silence frames sent after speech so receivers' decoders fade out instead of clicking.
@@ -601,9 +602,13 @@ fn speaking_changes(previous: &[u64], current: &[u64]) -> Vec<(u64, bool)> {
         .collect()
 }
 
-/// Outgoing Opus: 48 kHz, 20 ms, stereo (dual-mono from the microphone), full band.
+/// Outgoing Opus: 48 kHz, 20 ms, mono (the microphone is mono), full band.
+///
+/// Mono instead of forced stereo: the microphone carries one channel, so forcing stereo
+/// only duplicates it and wastes bitrate. At 80 kbit/s mono full band there is more
+/// headroom for the voice than 64 kbit/s stereo dual-mono.
 fn opus_encoder() -> Result<Encoder, &'static str> {
-    let mut encoder = Encoder::new(48_000, Channels::Stereo, Application::Audio)
+    let mut encoder = Encoder::new(48_000, Channels::Mono, Application::Audio)
         .map_err(|_| "Opus encoder initialization failed")?;
     encoder
         .set_bitrate(Bitrate::Bits(OPUS_BITRATE))
@@ -618,9 +623,6 @@ fn opus_encoder() -> Result<Encoder, &'static str> {
     encoder
         .set_signal(opus2::Signal::Voice)
         .map_err(|_| "Opus signal configuration failed")?;
-    encoder
-        .set_force_channels(Some(Channels::Stereo))
-        .map_err(|_| "Opus stereo configuration failed")?;
     encoder
         .set_max_bandwidth(opus2::Bandwidth::Fullband)
         .map_err(|_| "Opus bandwidth configuration failed")?;
@@ -769,8 +771,7 @@ pub(crate) async fn run(
     let mut timestamp = u32::from_be_bytes([random[2], random[3], random[4], random[5]]);
     let mut packet = [0u8; MAX_PACKET + 1];
     let mut encoded = [0u8; 1275];
-    let mut stereo = [0.0f32; 1_920];
-    let mut soft_clip = SoftClip::new(Channels::Stereo);
+    let mut soft_clip = SoftClip::new(Channels::Mono);
     let mut tick = tokio::time::interval(Duration::from_millis(20));
     // A late wake-up (a game using every core) replays the missed ticks at once: queued
     // microphone frames are still sent and the speech that arrived meanwhile is still
@@ -1116,14 +1117,12 @@ pub(crate) async fn run(
                 }
                 if enabled && (active || silence > 0) {
                     let data = match latest {
-                        Some(frame) if active => {
-                            for (sample, pair) in frame.iter().zip(stereo.as_chunks_mut::<2>().0) {
-                                let sample = if sample.is_finite() { sample.clamp(-1.0, 1.0) } else { 0.0 };
-                                pair[0] = sample;
-                                pair[1] = sample;
+                        Some(mut frame) if active => {
+                            for sample in frame.iter_mut() {
+                                *sample = if sample.is_finite() { sample.clamp(-1.0, 1.0) } else { 0.0 };
                             }
-                            soft_clip.apply(&mut stereo);
-                            let length = encoder.encode_float(&stereo, &mut encoded).map_err(|_| "Opus encoding failed")?;
+                            soft_clip.apply(&mut frame);
+                            let length = encoder.encode_float(&frame, &mut encoded).map_err(|_| "Opus encoding failed")?;
                             dave.session.encrypt_opus(&encoded[..length]).map_err(|_| "DAVE audio encryption failed")?.into_owned()
                         }
                         _ => {
@@ -1731,34 +1730,25 @@ mod tests {
         assert!(speaking_changes(&[4], &[4]).is_empty());
     }
     #[test]
-    fn opus_encode_decode_round_trip_at_48k_stereo_20ms() {
+    fn opus_encode_decode_round_trip_at_48k_mono_20ms() {
         let mut encoder = opus_encoder().unwrap();
         let mut decoder = Decoder::new(48_000, Channels::Mono).unwrap();
-        let mut stereo_decoder = Decoder::new(48_000, Channels::Stereo).unwrap();
         let mut out = [0.0; 960];
-        let mut out_stereo = [0.0; 1920];
         let mut peak = 0.0f32;
         for frame in 0..10 {
-            let input = std::array::from_fn::<_, 1920, _>(|i| {
-                ((frame * 960 + i / 2) as f32 * 0.06).sin() * 0.3
-            });
+            // Mono: 960 samples per 20 ms frame at 48 kHz.
+            let input = std::array::from_fn::<_, 960, _>(|i| ((frame * 960 + i) as f32 * 0.06).sin() * 0.3);
             let mut encoded = [0; 1275];
             let length = encoder.encode_float(&input, &mut encoded).unwrap();
-            // 64 kbit/s: about 160 bytes per 20 ms packet.
+            // 80 kbit/s: about 200 bytes per 20 ms packet.
             assert!(length < 400, "{length}");
             assert_eq!(
                 opus2::packet::get_nb_channels(&encoded[..length]).unwrap(),
-                Channels::Stereo
+                Channels::Mono
             );
             assert_eq!(
                 decoder
                     .decode_float(&encoded[..length], &mut out, false)
-                    .unwrap(),
-                960
-            );
-            assert_eq!(
-                stereo_decoder
-                    .decode_float(&encoded[..length], &mut out_stereo, false)
                     .unwrap(),
                 960
             );

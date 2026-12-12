@@ -27,7 +27,7 @@ pub const VOICE_GREEN: Color32 = Color32::from_rgb(0x23, 0xa5, 0x5a);
 pub const VOICE_PANEL_H: f32 = 6.0 + 44.0 + 7.0 + 32.0 + 12.0;
 /// The line Rencord's CallTimer adds under the channel in the Voice Connected panel.
 pub const CALL_TIMER_LINE: f32 = 16.0;
-const VOICE_YELLOW: Color32 = Color32::from_rgb(0xf0, 0xb2, 0x32);
+pub const VOICE_YELLOW: Color32 = Color32::from_rgb(0xf0, 0xb2, 0x32);
 const VOICE_RED: Color32 = Color32::from_rgb(0xf2, 0x3f, 0x43);
 /// Segoe Fluent Icons used by the voice UI.
 pub const SIGNAL: &str = "\u{EC3B}";
@@ -236,6 +236,11 @@ pub struct VoicePrefs {
     pub ptt_key: u32,
     /// Input Profile → Custom: the processing switches are yours to set.
     pub custom_profile: bool,
+    /// Your microphone has driver-level noise suppression (a Windows audio
+    /// processing object, like the AI noise suppression on some laptops). RustCord
+    /// can't toggle the driver's APO; this records that it is there so the settings
+    /// can warn about stacking Voice Isolation (RNNoise) on top of it.
+    pub driver_dsp: bool,
     /// Chosen camera (`voice::CameraDevice::id`) and its name; `None`: the first one.
     pub camera_device: Option<String>,
     pub camera_device_name: Option<String>,
@@ -272,6 +277,7 @@ impl Default for VoicePrefs {
             push_to_talk: false,
             ptt_key: 0,
             custom_profile: false,
+            driver_dsp: true,
             camera_device: None,
             camera_device_name: None,
             always_preview_video: false,

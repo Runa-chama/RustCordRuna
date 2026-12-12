@@ -3565,5 +3565,10 @@
   "Exit Picture in Picture": "ピクチャーインピクチャーを終了",
   "Return to the stream": "配信画面に戻す",
   "Overlay Opacity": "オーバーレイの不透明度",
-  "How see-through the speaking overlay's panel is.": "発言中オーバーレイのパネルがどれだけ透けるかを設定します。"
+  "How see-through the speaking overlay's panel is.": "発言中オーバーレイのパネルがどれだけ透けるかを設定します。",
+  "Very low: room noise may be sent constantly. Try -55 to -60 dB.": "非常に低く設定されています。室内ノイズが常に送信されることがあります。-55〜-60 dB をお試しください。",
+  "My Microphone Has Driver Noise Suppression": "マイクにドライバノイズ抑制があります",
+  "Your microphone's driver already runs noise suppression (an APO, like AI noise suppression on some laptops).": "マイクのドライバはノイズ抑制（APO、一部のノートパソコンのAIノイズ抑制など）を既に実行しています。",
+  "Driver noise suppression and Noise Suppression are both on. If your voice sounds robotic or watery, turn one of them off.": "ドライバノイズ抑制とノイズ抑制の両方がオンです。声がロボットっぽく聞こったり水っぽく聞こったら、片方をオフにしてください。",
+  "Your microphone's driver runs noise suppression. Turning on Noise Suppression would add a second layer on top of it.": "マイクのドライバはノイズ抑制を実行しています。ノイズ抑制をオンにすると、その上に第二層が追加されます。"
 }

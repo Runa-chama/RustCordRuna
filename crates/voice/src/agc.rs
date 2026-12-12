@@ -23,6 +23,9 @@ const SPEECH_ABOVE_FLOOR_DB: f32 = 10.0;
 const QUIETEST_SPEECH_DB: f32 = -65.0;
 /// How fast the background estimate rises again after it dropped (5 dB/s).
 const FLOOR_RISE_DB: f32 = 0.1;
+/// The floor estimate never drops below this, so the send gate's threshold (sensitivity
+/// plus the AGC rise) stays stable even in long quiet stretches.
+const MIN_FLOOR_DB: f32 = -60.0;
 /// Limiter ceiling: -1 dBFS.
 const PEAK: f32 = 0.891;
 
@@ -51,7 +54,9 @@ impl Agc {
     /// Raises `frame` in place; returns the gain it ended on, in dB.
     pub fn apply(&mut self, frame: &mut Frame) -> f32 {
         let level = crate::activity::level_db(frame);
-        self.floor_db = level.min(self.floor_db + FLOOR_RISE_DB);
+        // The floor tracks the quietest recent level but never drops below MIN_FLOOR_DB,
+        // so the send gate's threshold stays stable in long quiet stretches.
+        self.floor_db = level.min(self.floor_db + FLOOR_RISE_DB).max(MIN_FLOOR_DB);
         if level > QUIETEST_SPEECH_DB && level > self.floor_db + SPEECH_ABOVE_FLOOR_DB {
             let speech = self.speech_db.map_or(level, |speech| speech + (level - speech) * 0.05);
             self.speech_db = Some(speech);

@@ -225,7 +225,7 @@ async fn local_voice_exchange(guild: bool) {
             .unwrap();
         assert_eq!(
             opus2::packet::get_nb_channels(&encoded).unwrap(),
-            Channels::Stereo
+            Channels::Mono
         );
         assert!(encoded.len() < 1275);
         let mut decoder = Decoder::new(48_000, Channels::Mono).unwrap();

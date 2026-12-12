@@ -16,33 +16,56 @@ const MAX_CHANNELS: usize = 8;
 pub(crate) struct Downmix {
     channels: usize,
     weights: [f32; MAX_CHANNELS],
+    /// The weights the last decided window chose; `weights` ramps towards these.
+    target_weights: [f32; MAX_CHANNELS],
     /// The channel that was loudest in the last decided window, that phase is judged against.
     reference: usize,
     energy: [f32; MAX_CHANNELS],
     correlation: [f32; MAX_CHANNELS],
     frames: u32,
     window: u32,
+    /// Frames left before the next decision (hysteresis: 300 ms after each one).
+    hold: u32,
+    /// How many frames to hold after each decision (300 ms at the device rate).
+    hold_duration: u32,
+    /// How fast `weights` ramps towards `target_weights`, per sample.
+    ramp: f32,
 }
 impl Downmix {
     pub fn new(channels: usize, rate: u32) -> Self {
         let channels = channels.clamp(1, MAX_CHANNELS);
         let mut weights = [0.0; MAX_CHANNELS];
         weights[..channels].fill(1.0 / channels as f32);
+        let hold_duration = (rate / 3).max(1);
         Self {
             channels,
             weights,
+            target_weights: weights,
             reference: 0,
             energy: [0.0; MAX_CHANNELS],
             correlation: [0.0; MAX_CHANNELS],
             frames: 0,
             // Decide every 100 ms.
             window: (rate / 10).max(1),
+            // Hysteresis: after each decision, hold for 300 ms before deciding again.
+            hold: hold_duration,
+            hold_duration,
+            // Ramp weights over about 5 ms so a channel switch is not a step.
+            ramp: 1.0 / (rate / 200).max(1) as f32,
         }
     }
     /// One device frame (one sample per channel) to a mono sample.
     pub fn mix(&mut self, frame: &[f32]) -> f32 {
         if self.channels == 1 {
             return frame[0];
+        }
+        // Ramp the weights towards the target so a channel switch is smooth.
+        for channel in 0..self.channels {
+            let diff = self.target_weights[channel] - self.weights[channel];
+            if diff.abs() > f32::EPSILON {
+                let step = diff.abs().min(self.ramp);
+                self.weights[channel] += diff.signum() * step;
+            }
         }
         let reference = frame[self.reference];
         let mut mono = 0.0;
@@ -52,7 +75,9 @@ impl Downmix {
             self.correlation[channel] += value * reference;
         }
         self.frames += 1;
-        if self.frames >= self.window {
+        if self.hold > 0 {
+            self.hold -= 1;
+        } else if self.frames >= self.window {
             self.decide();
         }
         mono
@@ -82,11 +107,13 @@ impl Downmix {
             }
             let count = used[..channels].iter().filter(|used| **used).count().max(1);
             for channel in 0..channels {
-                self.weights[channel] = if used[channel] { 1.0 / count as f32 } else { 0.0 };
+                self.target_weights[channel] = if used[channel] { 1.0 / count as f32 } else { 0.0 };
             }
             if used[loudest] {
                 self.reference = loudest;
             }
+            // Reset the hold so the next decision comes after 300 ms.
+            self.hold = self.hold_duration;
         }
         self.energy = [0.0; MAX_CHANNELS];
         self.correlation = [0.0; MAX_CHANNELS];
@@ -283,28 +310,30 @@ mod tests {
     #[test]
     fn downmix_leaves_out_silent_and_inverted_channels() {
         let voice = |n: usize| (n as f32 * 0.05).sin() * 0.3;
+        // Run past the 300 ms hold and one 100 ms decision window so a decision lands,
+        // then past the ~5 ms weight ramp, before checking the result.
         // A stereo interface with the microphone on input 1 only.
         let mut mix = Downmix::new(2, 48_000);
         let mut last = 0.0;
-        for n in 0..9_600 {
+        for n in 0..20_000 {
             last = mix.mix(&[voice(n), 0.000_01]);
         }
-        assert!((last - voice(9_599)).abs() < 1e-4, "the live input at full level");
+        assert!((last - voice(19_999)).abs() < 1e-4, "the live input at full level");
         // Two live channels are averaged, as before.
         let mut mix = Downmix::new(2, 48_000);
-        for n in 0..9_600 {
+        for n in 0..20_000 {
             last = mix.mix(&[voice(n), voice(n) * 0.5]);
         }
-        assert!((last - voice(9_599) * 0.75).abs() < 1e-4);
+        assert!((last - voice(19_999) * 0.75).abs() < 1e-4);
         // An inverted second channel would cancel the voice.
         let mut mix = Downmix::new(2, 48_000);
-        for n in 0..9_600 {
+        for n in 0..20_000 {
             last = mix.mix(&[voice(n), -voice(n)]);
         }
-        assert!((last - voice(9_599)).abs() < 1e-4);
+        assert!((last - voice(19_999)).abs() < 1e-4);
         // Silence decides nothing.
         let mut mix = Downmix::new(2, 48_000);
-        for _ in 0..9_600 {
+        for _ in 0..20_000 {
             mix.mix(&[0.0, 0.0]);
         }
         assert_eq!(mix.mix(&[1.0, 1.0]), 1.0);
