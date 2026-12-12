@@ -1217,7 +1217,12 @@ impl RustCord {
     /// is passed on): it leaves the other RustCords and their settings alone.
     pub fn restart(&mut self, ctx: &egui::Context) {
         if let Some(exe) = self.updater.as_ref().map(|u| u.exe()).or_else(|| std::env::current_exe().ok()) {
-            let args: Vec<String> = std::env::args().skip(1).collect();
+            let mut args: Vec<String> = std::env::args().skip(1).collect();
+            // The new process waits for this one to be gone before it looks
+            // for other RustCords (see `diagnostics::close_other_instances`),
+            // or it finds this one's tray window and exits into a closing window.
+            args.push("--restart".to_string());
+            args.push(std::process::id().to_string());
             #[cfg(target_os = "linux")]
             let mut cmd = crate::linux::desktop_command(exe);
             #[cfg(not(target_os = "linux"))]

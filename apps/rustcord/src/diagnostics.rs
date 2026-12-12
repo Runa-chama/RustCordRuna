@@ -196,6 +196,18 @@ pub fn close_other_instances() {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
+        // A restart hands over to the process it started: wait for the old
+        // one to be gone before looking for other RustCords, or the new one
+        // finds the old one's tray window and exits into a closing window.
+        let args: Vec<String> = std::env::args().skip(1).collect();
+        let old_pid = args
+            .iter()
+            .position(|a| a == "--restart")
+            .and_then(|i| args.get(i + 1))
+            .and_then(|p| p.parse::<u32>().ok());
+        if let Some(pid) = old_pid {
+            wait_for_gone(pid);
+        }
         // A plain launch while RustCord is already up (its Start-menu or
         // search entry picked again): bring that window forward and be
         // done, instead of replacing it (the window vanishing while a new
@@ -247,6 +259,35 @@ pub fn close_other_instances() {
             std::thread::sleep(std::time::Duration::from_millis(1500));
             run(true);
         }
+    }
+}
+
+/// Wait until the process with this id is gone (a restart's old copy), up to
+/// ten seconds. A process object is signaled when its process ends; if the
+/// handle can't even be opened, it is already gone.
+#[cfg(windows)]
+fn wait_for_gone(pid: u32) {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> isize;
+        fn CloseHandle(handle: isize) -> i32;
+        fn WaitForSingleObject(handle: isize, ms: u32) -> u32;
+    }
+    // PROCESS_SYNCHRONIZE: waiting on the handle, nothing else.
+    const PROCESS_SYNCHRONIZE: u32 = 0x0010;
+    // WAIT_OBJECT_0: the handle was signaled (the process ended).
+    const WAIT_OBJECT_0: u32 = 0;
+    let handle = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
+    if handle == 0 {
+        return;
+    }
+    // SAFETY: the handle is checked, waited on and closed.
+    let waited = unsafe { WaitForSingleObject(handle, 10_000) };
+    unsafe { CloseHandle(handle) };
+    if waited == WAIT_OBJECT_0 {
+        log::info!("restart: the old RustCord (pid {pid}) is gone");
+    } else {
+        log::warn!("restart: the old RustCord (pid {pid}) is still up after 10 s");
     }
 }
 
