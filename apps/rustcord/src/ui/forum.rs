@@ -892,11 +892,14 @@ impl RustCord {
                                 let mut start = enter && can_post && !drafting && !self.forum.query.trim().is_empty();
                                 if can_post && !drafting {
                                     ui.add_space(8.0);
-                                    let (r, resp) = ui.allocate_exact_size(vec2(101.0, 32.0), Sense::click());
+                                    let new_post_font = medium(14.0);
+                                    let new_post_label = crate::i18n::tr("New Post");
+                                    let new_post_w = (ui.painter().layout_no_wrap(new_post_label.to_string(), new_post_font.clone(), Color32::WHITE).size().x + 50.0).round().max(101.0);
+                                    let (r, resp) = ui.allocate_exact_size(vec2(new_post_w, 32.0), Sense::click());
                                     let fill = if resp.hovered() { t.accent.gamma_multiply(0.85) } else { t.accent };
                                     ui.painter().rect(r, 8.0, fill, Stroke::new(1.0_f32, crate::style::rgba(255, 255, 255, 20)));
                                     super::paint_icon(ui.painter(), Rect::from_center_size(pos2(r.left() + 20.0, r.center().y), vec2(16.0, 16.0)), icon::FORUM, Color32::WHITE);
-                                    ui.painter().text(pos2(r.left() + 34.0, r.center().y), Align2::LEFT_CENTER, crate::i18n::tr("New Post"), medium(14.0), Color32::WHITE);
+                                    ui.painter().text(pos2(r.left() + 34.0, r.center().y), Align2::LEFT_CENTER, new_post_label, new_post_font, Color32::WHITE);
                                     start |= resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
                                 }
                                 if start {

@@ -3853,10 +3853,13 @@ impl RustCord {
                 }
                 None => widget = Some(area),
             }
-            let button = egui::Rect::from_min_size(egui::pos2(dialog.right() - 16.0 - 96.0, dialog.bottom() - 48.0), egui::vec2(96.0, 36.0));
+            let cancel_font = bold(14.0);
+            let cancel_label = crate::i18n::tr("Cancel");
+            let cancel_w = (ui.painter().layout_no_wrap(cancel_label.to_string(), cancel_font.clone(), egui::Color32::WHITE).size().x + 40.0).round().max(96.0);
+            let button = egui::Rect::from_min_size(egui::pos2(dialog.right() - 16.0 - cancel_w, dialog.bottom() - 48.0), egui::vec2(cancel_w, 36.0));
             let r = ui.interact(button, egui::Id::new("captcha_cancel"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
             ui.painter().rect_filled(button, 8.0, if r.hovered() { crate::style::overlay(0.24) } else { crate::style::overlay(0.16) });
-            ui.painter().text(button.center(), egui::Align2::CENTER_CENTER, crate::i18n::tr("Cancel"), bold(14.0), t.header_primary);
+            ui.painter().text(button.center(), egui::Align2::CENTER_CENTER, cancel_label, cancel_font, t.header_primary);
             cancel |= r.clicked();
         });
         let ppp = ctx.pixels_per_point();

@@ -4899,10 +4899,13 @@ impl RustCord {
                 }
                 p.text(pos2(card.left() + 14.0, card.top() + 38.0), Align2::LEFT_CENTER, line2, egui::FontId::proportional(12.5), t.text_muted);
                 if let Some(poll_msg) = m.message_reference.as_ref().and_then(|r| r.message_id) {
-                    let b = Rect::from_min_size(pos2(card.right() - 98.0, card.center().y - 16.0), vec2(86.0, 32.0));
+                    let poll_font = bold(14.0);
+                    let poll_label = crate::i18n::tr("View Poll");
+                    let poll_w = (ui.painter().layout_no_wrap(poll_label.to_string(), poll_font.clone(), Color32::WHITE).size().x + 40.0).round().max(86.0);
+                    let b = Rect::from_min_size(pos2(card.right() - 12.0 - poll_w, card.center().y - 16.0), vec2(poll_w, 32.0));
                     let br = ui.interact(b, egui::Id::new(("view_poll", m.id.0)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
                     ui.painter().rect_filled(b, 8.0, if br.hovered() { crate::style::overlay(0.24) } else { crate::style::overlay(0.14) });
-                    ui.painter().text(b.center(), Align2::CENTER_CENTER, crate::i18n::tr("View Poll"), bold(14.0), t.header_primary);
+                    ui.painter().text(b.center(), Align2::CENTER_CENTER, poll_label, poll_font, t.header_primary);
                     if br.clicked() {
                         actions.push(UiAction::JumpTo { channel: m.channel_id, msg: poll_msg });
                     }

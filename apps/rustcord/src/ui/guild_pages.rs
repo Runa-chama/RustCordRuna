@@ -1664,10 +1664,13 @@ impl RustCord {
                 if can_create {
                     let x = title.right() + 14.0;
                     ui.painter().vline(x, (bar.center().y - 10.0)..=(bar.center().y + 10.0), Stroke::new(1.0_f32, t.border_subtle));
-                    let b = Rect::from_min_size(pos2(x + 14.0, bar.center().y - 15.0), vec2(112.0, 30.0));
+                    let create_font = strong(13.5);
+                    let create_label = crate::i18n::tr("Create Event");
+                    let create_w = (ui.painter().layout_no_wrap(create_label.to_string(), create_font.clone(), Color32::WHITE).size().x + 32.0).round().max(112.0);
+                    let b = Rect::from_min_size(pos2(x + 14.0, bar.center().y - 15.0), vec2(create_w, 30.0));
                     let br = ui.interact(b, egui::Id::new("events_create_btn"), Sense::click());
                     ui.painter().rect_filled(b, 8.0, if br.hovered() { BRAND.lerp_to_gamma(Color32::BLACK, 0.12) } else { BRAND });
-                    ui.painter().text(b.center(), Align2::CENTER_CENTER, crate::i18n::tr("Create Event"), strong(13.5), Color32::WHITE);
+                    ui.painter().text(b.center(), Align2::CENTER_CENTER, create_label, create_font, Color32::WHITE);
                     if br.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                         pop.create = default_draft;
                     }

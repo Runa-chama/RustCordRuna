@@ -910,7 +910,15 @@ impl RustCord {
                         }
                         let fg = if selected || resp.hovered() { t.header_primary } else { t.interactive_normal };
                         nav_icon(ui, p.icon, pos2(row.left() + 18.0, row.center().y), fg);
-                        ui.painter().text(pos2(row.left() + 40.0, row.center().y), Align2::LEFT_CENTER, crate::i18n::tr(p.label), if selected { crate::style::medium(16.0) } else { FontId::proportional(16.0) }, fg);
+                        let page_label = crate::i18n::tr(p.label);
+                        // Shrink the font until the label fits the row, so long
+                        // translated labels stay inside the sidebar.
+                        let page_avail = row.width() - 48.0;
+                        let mut page_size = 16.0;
+                        if ui.painter().layout_no_wrap(page_label.to_string(), FontId::proportional(page_size), fg).size().x > page_avail {
+                            page_size = (page_avail / ui.painter().layout_no_wrap(page_label.to_string(), FontId::proportional(page_size), fg).size().x * page_size).floor();
+                        }
+                        ui.painter().text(pos2(row.left() + 40.0, row.center().y), Align2::LEFT_CENTER, page_label, if selected { crate::style::medium(page_size) } else { FontId::proportional(page_size) }, fg);
                         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                             if p.tab == SettingsTab::Nitro {
                                 // Like Discord: Nitro is a page of the app, not of settings.
@@ -938,7 +946,15 @@ impl RustCord {
                             let (row, resp) = ui.allocate_exact_size(vec2(228.0, 32.0), Sense::click());
                             let on = selected && *i == active_sub;
                             let fg = if on || resp.hovered() { t.header_primary } else { t.interactive_normal };
-                            ui.painter().text(pos2(row.left() + 40.0, row.center().y), Align2::LEFT_CENTER, crate::i18n::tr(s), FontId::proportional(15.0), fg);
+                            let sub_label = crate::i18n::tr(s);
+                            // Shrink the font until the label fits the row, so
+                            // long translated labels stay inside the sidebar.
+                            let avail = row.width() - 48.0;
+                            let mut sub_size = 15.0;
+                            if ui.painter().layout_no_wrap(sub_label.to_string(), FontId::proportional(sub_size), fg).size().x > avail {
+                                sub_size = (avail / ui.painter().layout_no_wrap(sub_label.to_string(), FontId::proportional(sub_size), fg).size().x * sub_size).floor();
+                            }
+                            ui.painter().text(pos2(row.left() + 40.0, row.center().y), Align2::LEFT_CENTER, sub_label, FontId::proportional(sub_size), fg);
                             if on {
                                 ui.painter().vline(row.left() + 21.5, (row.center().y - 10.0)..=(row.center().y + 10.0), Stroke::new(2.0_f32, t.header_primary));
                             }

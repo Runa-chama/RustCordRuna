@@ -609,8 +609,11 @@ fn join(ui: &mut Ui, t: &Theme, m: Rect, st: &mut AddServer) -> Option<Act> {
         act = Some(Act::Go(Step::Landing));
     }
     let ok = !st.invite.trim().is_empty() && !st.busy;
-    let b = Rect::from_min_size(pos2(m.right() - 25.0 - 110.0, m.bottom() - 57.0), vec2(110.0, 40.0));
-    if button(ui, b, "join", if st.busy { "…" } else { "Join Server" }, true, ok) || (enter && ok) {
+    let join_font = medium(16.0);
+    let join_label = if st.busy { "…" } else { "Join Server" };
+    let join_w = (ui.painter().layout_no_wrap(crate::i18n::tr(join_label).to_string(), join_font.clone(), Color32::WHITE).size().x + 40.0).round().max(110.0);
+    let b = Rect::from_min_size(pos2(m.right() - 25.0 - join_w, m.bottom() - 57.0), vec2(join_w, 40.0));
+    if button(ui, b, "join", join_label, true, ok) || (enter && ok) {
         act = Some(Act::Join);
     }
     act

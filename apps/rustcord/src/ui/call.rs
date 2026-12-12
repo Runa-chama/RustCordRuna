@@ -19,6 +19,13 @@ const MAX_TILE_W: f32 = 880.0;
 /// Below this the grid scrolls instead of shrinking further.
 const MIN_TILE_W: f32 = 200.0;
 const TILE_GAP: f32 = 12.0;
+
+/// The width a label needs in a button: its measured text width plus side
+/// padding, so translated labels (Japanese runs long) never overflow.
+fn label_button_width(ui: &Ui, label: &str, font: FontId, pad: f32) -> f32 {
+    let w = ui.painter().layout_no_wrap(label.to_string(), font, Color32::WHITE).size().x;
+    (w + 2.0 * pad).round()
+}
 /// Tile colours for people without a profile colour: deep, calm tones that
 /// keep white text readable (picked by user ID, so they stay put).
 const TILE_COLORS: [u32; 8] = [0x3d4f9f, 0x2e7470, 0x6d3f86, 0x8a5130, 0x2f6497, 0x5d6e2e, 0x96405f, 0x4b5470];
@@ -355,10 +362,12 @@ impl RustCord {
             let c = area.center();
             ui.painter().text(c - vec2(0.0, 22.0), Align2::CENTER_CENTER, crate::i18n::tr("No one is sharing video"), FontId::new(18.0, egui::FontFamily::Name(crate::style::BOLD.into())), t.header_primary);
             ui.painter().text(c + vec2(0.0, 4.0), Align2::CENTER_CENTER, crate::i18n::trf(if hidden == 1 { "{n} non-video participant hidden" } else { "{n} non-video participants hidden" }, &[("n", &hidden)]), FontId::proportional(14.0), t.text_muted);
-            let b = Rect::from_center_size(c + vec2(0.0, 44.0), vec2(150.0, 36.0));
+            let show_font = FontId::new(14.0, egui::FontFamily::Name(crate::style::BOLD.into()));
+            let show_label = crate::i18n::tr("Show Everyone");
+            let b = Rect::from_center_size(c + vec2(0.0, 44.0), vec2(label_button_width(ui, show_label, show_font.clone(), 20.0).max(150.0), 36.0));
             let r = ui.interact(b, egui::Id::new("call_show_all"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
             ui.painter().rect_filled(b, 8.0, if r.hovered() { overlay(0.24) } else { overlay(0.16) });
-            ui.painter().text(b.center(), Align2::CENTER_CENTER, crate::i18n::tr("Show Everyone"), FontId::new(14.0, egui::FontFamily::Name(crate::style::BOLD.into())), t.header_primary);
+            ui.painter().text(b.center(), Align2::CENTER_CENTER, show_label, show_font, t.header_primary);
             if r.clicked() {
                 self.voice_ui.prefs.show_non_video = true;
                 self.voice_ui.changed();
@@ -440,11 +449,16 @@ impl RustCord {
             }
         }
         if alone && can_invite {
-            let b = Rect::from_center_size(pos2(area.center().x, grid_bottom + 20.0 + 16.0), vec2(168.0, 40.0));
+            let invite_font = FontId::proportional(14.0);
+            let invite_label = crate::i18n::tr("Invite to Voice");
+            // Icon (16 px) at 18 px from the left, then the label, then the
+            // same padding on the right.
+            let text_w = ui.painter().layout_no_wrap(invite_label.to_string(), invite_font.clone(), Color32::WHITE).size().x;
+            let b = Rect::from_center_size(pos2(area.center().x, grid_bottom + 20.0 + 16.0), vec2((18.0 + 16.0 + 10.0 + text_w + 18.0).round(), 40.0));
             let r = ui.interact(b, egui::Id::new("call_invite"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
             ui.painter().rect_filled(b, 10.0, if r.hovered() { overlay(0.28) } else { overlay(0.18) });
             ui.painter().text(pos2(b.left() + 26.0, b.center().y), Align2::CENTER_CENTER, ADD_PERSON, icon_font(16.0), t.header_primary);
-            ui.painter().text(pos2(b.left() + 44.0, b.center().y), Align2::LEFT_CENTER, crate::i18n::tr("Invite to Voice"), FontId::proportional(14.0), t.header_primary);
+            ui.painter().text(pos2(b.left() + 44.0, b.center().y), Align2::LEFT_CENTER, invite_label, invite_font, t.header_primary);
             return r.clicked();
         }
         false
@@ -487,11 +501,13 @@ impl RustCord {
             }
             y += 56.0;
         }
-        let b = Rect::from_center_size(pos2(c.x, y + 24.0), vec2(156.0, 42.0));
+        let join_font = FontId::new(15.0, egui::FontFamily::Name(crate::style::BOLD.into()));
+        let join_label = crate::i18n::tr("Join Voice");
+        let b = Rect::from_center_size(pos2(c.x, y + 24.0), vec2(label_button_width(ui, join_label, join_font.clone(), 22.0).max(156.0), 42.0));
         let r = ui.interact(b, egui::Id::new("call_join"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
         let fill = if r.hovered() { VOICE_GREEN.lerp_to_gamma(Color32::WHITE, 0.1) } else { VOICE_GREEN };
         ui.painter().rect_filled(b, 10.0, fill);
-        ui.painter().text(b.center(), Align2::CENTER_CENTER, crate::i18n::tr("Join Voice"), FontId::new(15.0, egui::FontFamily::Name(crate::style::BOLD.into())), Color32::WHITE);
+        ui.painter().text(b.center(), Align2::CENTER_CENTER, join_label, join_font, Color32::WHITE);
         if let Some(other) = self.voice.as_ref().map(|v| v.channel).filter(|c| *c != channel) {
             let other = self.store.channels.get(&other).and_then(|c| c.name.clone()).unwrap_or_default();
             p.text(pos2(c.x, b.bottom() + 16.0), Align2::CENTER_CENTER, crate::i18n::trf("You'll leave {other}.", &[("other", &other)]), FontId::proportional(13.0), t.text_muted);
@@ -1037,21 +1053,26 @@ impl RustCord {
             // Join Call (and Decline while it rings you).
             let rings_me = me.is_some_and(|m| ringing.contains(&m)) && !self.dismissed_calls.contains(&channel);
             let bold = FontId::new(14.0, egui::FontFamily::Name(crate::style::BOLD.into()));
-            let (w, h, gap) = (112.0, 38.0, 12.0);
-            let total = if rings_me { w * 2.0 + gap } else { w };
-            let join = Rect::from_min_size(pos2(bar.center().x - total / 2.0, bar.center().y - h / 2.0), vec2(w, h));
+            let h = 38.0;
+            let gap = 12.0;
+            let join_label = crate::i18n::tr("Join Call");
+            let dec_label = crate::i18n::tr("Decline");
+            let join_w = label_button_width(ui, join_label, bold.clone(), 20.0).max(112.0);
+            let dec_w = label_button_width(ui, dec_label, bold.clone(), 20.0).max(112.0);
+            let total = if rings_me { join_w + dec_w + gap } else { join_w };
+            let join = Rect::from_min_size(pos2(bar.center().x - total / 2.0, bar.center().y - h / 2.0), vec2(join_w, h));
             let jr = ui.interact(join, egui::Id::new("dm_call_join"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
             ui.painter().rect_filled(join, 8.0, if jr.hovered() { VOICE_GREEN.lerp_to_gamma(Color32::BLACK, 0.12) } else { VOICE_GREEN });
-            ui.painter().text(join.center(), Align2::CENTER_CENTER, crate::i18n::tr("Join Call"), bold.clone(), Color32::WHITE);
+            ui.painter().text(join.center(), Align2::CENTER_CENTER, join_label, bold.clone(), Color32::WHITE);
             if jr.clicked() {
                 self.accept_call(channel);
             }
             if rings_me {
                 let red = Color32::from_rgb(210, 45, 57);
-                let dec = Rect::from_min_size(pos2(join.right() + gap, join.top()), vec2(w, h));
+                let dec = Rect::from_min_size(pos2(join.right() + gap, join.top()), vec2(dec_w, h));
                 let dr = ui.interact(dec, egui::Id::new("dm_call_decline"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
                 ui.painter().rect_filled(dec, 8.0, if dr.hovered() { red.lerp_to_gamma(Color32::BLACK, 0.15) } else { red });
-                ui.painter().text(dec.center(), Align2::CENTER_CENTER, crate::i18n::tr("Decline"), bold, Color32::WHITE);
+                ui.painter().text(dec.center(), Align2::CENTER_CENTER, dec_label, bold, Color32::WHITE);
                 if dr.clicked() {
                     self.decline_call(channel);
                 }

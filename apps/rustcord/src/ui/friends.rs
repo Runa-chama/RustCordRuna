@@ -982,13 +982,16 @@ impl RustCord {
             ui.label(RichText::new(crate::i18n::tr("Don’t have a username on hand? Check out our list of public servers that includes everything from gaming to cooking, music, anime and more.")).size(16.0).color(t.text_normal));
             ui.add_space(16.0);
             // "Explore Discoverable Servers" tile: green tile, label, chevron.
-            let (rect, resp) = ui.allocate_exact_size(vec2(270.0, 56.0), Sense::click());
+            let explore_font = strong(15.0);
+            let explore_label = crate::i18n::tr("Explore Discoverable Servers");
+            let explore_text_w = ui.painter().layout_no_wrap(explore_label.to_string(), explore_font.clone(), Color32::WHITE).size().x;
+            let (rect, resp) = ui.allocate_exact_size(vec2((12.0 + 32.0 + 12.0 + explore_text_w + 12.0 + 12.0 + 16.0).round().max(270.0), 56.0), Sense::click());
             let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
             ui.painter().rect(rect, 8.0, if resp.hovered() { t.bg_hover } else { t.bg_secondary }, Stroke::new(1.0_f32, t.border_subtle));
             let tile = Rect::from_center_size(pos2(rect.left() + 28.0, rect.center().y), vec2(32.0, 32.0));
             ui.painter().rect_filled(tile, 8.0, Color32::from_rgb(0x23, 0xa5, 0x5a));
             ui.painter().text(tile.center(), Align2::CENTER_CENTER, icon::SEARCH, icon_font(16.0), Color32::WHITE);
-            ui.painter().text(pos2(tile.right() + 12.0, rect.center().y), Align2::LEFT_CENTER, crate::i18n::tr("Explore Discoverable Servers"), strong(15.0), t.header_primary);
+            ui.painter().text(pos2(tile.right() + 12.0, rect.center().y), Align2::LEFT_CENTER, explore_label, explore_font, t.header_primary);
             ui.painter().text(pos2(rect.right() - 16.0, rect.center().y), Align2::CENTER_CENTER, icon::CHEVRON, icon_font(12.0), t.interactive_normal);
             if resp.on_hover_text(crate::i18n::tr("Opens on discord.com")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 ui.ctx().open_url(egui::OpenUrl::new_tab("https://discord.com/discovery/servers"));
