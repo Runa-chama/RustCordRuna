@@ -205,7 +205,9 @@ impl RustCord {
         } else if area.response.clicked_elsewhere() && ctx.cumulative_pass_nr() > opened + 1 {
             self.emoji_picker = None;
             // (So a dialog underneath doesn't take the same click as its own.)
-            ctx.data_mut(|d| d.insert_temp(dismissed_id(), ctx.cumulative_pass_nr()));
+            // (Read before data_mut: asking the context inside its own lock froze RustCord, #282.)
+            let pass = ctx.cumulative_pass_nr();
+            ctx.data_mut(|d| d.insert_temp(dismissed_id(), pass));
         } else if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape)) {
             // (Taken, so it doesn't also close the dialog underneath.)
             self.emoji_picker = None;
