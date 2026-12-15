@@ -2644,4 +2644,22 @@ mod tests {
         assert_eq!(store.guild_mentions(Id(500)), 4, "general 1, voice 1, the muted channel's 2");
         assert_eq!(store.badge_mentions(), 6, "the server's 4 and the DM's 2");
     }
+
+    #[test]
+    fn member_list_ops_leave_newer_members_alone() {
+        let mut store = Store::default();
+        let member = |id: &str, nick: &str| json!({ "member": { "user": { "id": id, "username": nick }, "nick": nick, "roles": [] } });
+        store.member_list_update(&json!({
+            "guild_id": "500", "id": "everyone", "member_count": 2, "online_count": 2,
+            "ops": [{ "op": "SYNC", "range": [0, 99], "items": [member("1", "old alice"), member("2", "bob")] }],
+        }));
+        assert_eq!(store.members[&(Id(500), Id(1))].nick.as_deref(), Some("old alice"));
+        store.remember_member(Id(500), &json!({ "user": { "id": "1" }, "nick": "alice", "roles": [] }));
+        store.member_list_update(&json!({
+            "guild_id": "500", "id": "everyone",
+            "ops": [{ "op": "UPDATE", "index": 1, "item": member("2", "bobby") }],
+        }));
+        assert_eq!(store.members[&(Id(500), Id(1))].nick.as_deref(), Some("alice"));
+        assert_eq!(store.members[&(Id(500), Id(2))].nick.as_deref(), Some("bobby"));
+    }
 }

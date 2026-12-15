@@ -2473,18 +2473,29 @@ impl RustCord {
         m.guild_id.or_else(|| self.store.channels.get(&m.channel_id).and_then(|c| c.guild_id))
     }
 
-    /// The author's roles here: from the message, else what RustCord knows of them.
+    /// What RustCord knows of the author in this server now. Member updates
+    /// (a role given, a nickname changed) keep it current, as they keep
+    /// Discord's member store, which colours and names every message; the
+    /// copy a message came with is the author as they were when they sent it.
+    fn live_member(&self, m: &Message) -> Option<&crate::store::MemberInfo> {
+        self.store.members.get(&(self.guild_of(m)?, m.author.id))
+    }
+
+    /// The author's roles here: as they are now, else as the message has them.
     fn author_roles(&self, m: &Message) -> Vec<Id> {
-        if let Some(mem) = &m.member {
-            return mem.roles.clone();
+        match self.live_member(m) {
+            Some(info) => info.roles.clone(),
+            None => m.member.as_ref().map(|mem| mem.roles.clone()).unwrap_or_default(),
         }
-        self.guild_of(m).and_then(|g| self.store.members.get(&(g, m.author.id))).map(|i| i.roles.clone()).unwrap_or_default()
     }
 
     /// `base` in the author's display-name font: the one they set for this
     /// server when they did, else their own.
     pub(super) fn author_font(&self, m: &Message, base: FontId) -> FontId {
-        let own = m.member.as_ref().and_then(|mem| mem.display_name_styles.as_ref()).or_else(|| self.store.member_style(self.guild_of(m), m.author.id));
+        let own = match self.live_member(m) {
+            Some(info) => info.styles.as_ref(),
+            None => m.member.as_ref().and_then(|mem| mem.display_name_styles.as_ref()),
+        };
         match own {
             Some(style) => {
                 let mut author = m.author.clone();
@@ -2517,12 +2528,11 @@ impl RustCord {
 
     /// Server nickname in a server, friend nickname in a DM, else display name.
     pub(super) fn author_name(&self, m: &Message) -> String {
-        m.member
-            .as_ref()
-            .and_then(|mem| mem.nick.clone())
-            .filter(|n| !n.is_empty())
-            .or_else(|| self.store.nick_in(self.guild_of(m), Some(m.channel_id), m.author.id))
-            .unwrap_or_else(|| m.author.display_name().to_string())
+        let nick = match self.live_member(m) {
+            Some(info) => info.nick.clone(),
+            None => m.member.as_ref().and_then(|mem| mem.nick.clone()).or_else(|| self.store.nick_in(self.guild_of(m), Some(m.channel_id), m.author.id)),
+        };
+        nick.filter(|n| !n.is_empty()).unwrap_or_else(|| m.author.display_name().to_string())
     }
 
     /// `<@id>`, `<#id>`, `<@&id>` and `<:emoji:id>` as Discord shows them in

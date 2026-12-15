@@ -839,11 +839,14 @@ impl RustCord {
             }
             Pick::Block(on) => self.set_blocked(uid, on),
             Pick::Role(role, add) => {
-                // Shown at once; put back if Discord says no.
-                let m = self.store.members.entry((g, uid)).or_default();
-                m.roles.retain(|r| *r != role);
-                if add {
-                    m.roles.push(role);
+                // Shown at once; put back if Discord says no. (Only on a member
+                // RustCord has: a made-up one with just this role would hide
+                // their nick and other roles until Discord sends them.)
+                if let Some(m) = self.store.members.get_mut(&(g, uid)) {
+                    m.roles.retain(|r| *r != role);
+                    if add {
+                        m.roles.push(role);
+                    }
                 }
                 let method = if add { Method::PUT } else { Method::DELETE };
                 self.mod_send(Op::Role { guild: g, user: uid, role, add }, method, format!("{member}/roles/{role}"), None, "");
