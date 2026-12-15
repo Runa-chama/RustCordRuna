@@ -338,23 +338,30 @@ fn jitter(max_ms: u64) -> u64 {
 /// Each zlib-stream message ends with an empty sync flush.
 const ZLIB_SUFFIX: [u8; 4] = [0, 0, 0xff, 0xff];
 
+/// Maximum decompressed payload size (256 MiB) accepted from a single gateway frame.
+const MAX_INFLATE_BYTES: usize = 256 << 20;
+
 /// Inflate one complete zlib-stream message (the context carries over).
 fn inflate(z: &mut flate2::Decompress, input: &[u8]) -> Option<String> {
     // Room is made a piece at a time: `decompress_vec` zero-fills all the
     // room it is given, which put READY's whole estimate in RAM (15 MB of
     // pages touched for 8 MB of text).
-    let piece = (input.len() * 2).clamp(16 << 10, 1 << 20);
-    let mut out: Vec<u8> = Vec::with_capacity(input.len() * 8);
+    let piece = input.len().saturating_mul(2).clamp(16 << 10, 1 << 20);
+    let mut out: Vec<u8> = Vec::with_capacity(input.len().saturating_mul(4).min(16 << 20));
     let mut pos = 0;
     loop {
         let len = out.len();
-        out.resize(len + piece, 0);
+        if len >= MAX_INFLATE_BYTES {
+            return None;
+        }
+        let grow = piece.min(MAX_INFLATE_BYTES - len);
+        out.resize(len + grow, 0);
         let (before_in, before_out) = (z.total_in(), z.total_out());
         let status = z.decompress(&input[pos..], &mut out[len..], flate2::FlushDecompress::Sync).ok()?;
         pos += (z.total_in() - before_in) as usize;
         let written = (z.total_out() - before_out) as usize;
         out.truncate(len + written);
-        if status == flate2::Status::StreamEnd || (pos >= input.len() && written < piece) {
+        if status == flate2::Status::StreamEnd || (pos >= input.len() && written < grow) {
             break;
         }
         if written == 0 && z.total_in() == before_in {
@@ -459,6 +466,9 @@ mod ready_lite {
             "profile",
             // How many people are in it (Rencord's MemberCount).
             "member_count",
+            // Active/joined threads and classic READY notification fallback.
+            "threads",
+            "default_message_notifications",
         ],
         nested: &[],
         // Nine tenths of READY: thousands of small objects, each a map of
@@ -637,7 +647,7 @@ where
                 Ok(Some(t)) => {
                     let v: Value = serde_json::from_str(&t).unwrap_or_default();
                     if v["op"].as_u64() == Some(10) {
-                        break v["d"]["heartbeat_interval"].as_u64().unwrap_or(41_250);
+                        break v["d"]["heartbeat_interval"].as_u64().unwrap_or(41_250).max(1_000);
                     }
                 }
                 Ok(None) => continue,
@@ -687,14 +697,13 @@ where
     loop {
         let held = st.presence.held.as_ref().map(|(at, _)| *at);
         tokio::select! {
-            _ = tokio::time::sleep_until(held.unwrap_or_else(Instant::now)), if held.is_some() => {
-                match st.presence.release(Instant::now()) {
-                    Some(op3) if connected => {
-                        if let Some(text) = st.presence_out(&op3) {
-                            let _ = tx.send(WsMessage::Text(text)).await;
+            _ = tokio::time::sleep_until(held.unwrap_or_else(Instant::now)), if connected && held.is_some() => {
+                if let Some(op3) = st.presence.release(Instant::now()) {
+                    if let Some(text) = st.presence_out(&op3) {
+                        if tx.send(WsMessage::Text(text)).await.is_err() {
+                            return SessionEnd::Reconnect("failed to send presence".into());
                         }
                     }
-                    _ => {}
                 }
             }
 
@@ -1049,5 +1058,13 @@ mod tests {
         let p = parse_payload(r#"{"t":"MESSAGE_CREATE","s":7,"op":0,"d":{"id":"1","content":"hi","anything":[1]}}"#).unwrap();
         assert_eq!(p.data["anything"][0], 1);
         assert_eq!(p.seq, Some(7));
+    }
+
+    #[test]
+    fn ready_lite_keeps_guild_threads_and_default_notifications() {
+        let ready = r#"{"user":{"id":"1"},"guilds":[{"id":"10","name":"g","default_message_notifications":1,"threads":[{"id":"99","type":11,"name":"t","parent_id":"2"}],"channels":[]}]}"#;
+        let parsed = parse_ready(ready).unwrap();
+        assert_eq!(parsed["guilds"][0]["default_message_notifications"], 1);
+        assert_eq!(parsed["guilds"][0]["threads"][0]["id"], "99");
     }
 }

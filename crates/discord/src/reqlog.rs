@@ -92,7 +92,7 @@ pub fn record_media(method: &str, url: &str, sent: Instant, status: Option<u16>,
     record(Entry {
         seq: 0,
         kind: Kind::Media,
-        at: SystemTime::now() - took,
+        at: SystemTime::now().checked_sub(took).unwrap_or_else(SystemTime::now),
         sent,
         method: method.into(),
         target,

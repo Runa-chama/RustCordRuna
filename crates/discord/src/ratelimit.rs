@@ -96,15 +96,31 @@ pub fn update(route: &str, headers: &HeaderMap) {
     if !remaining.is_finite() || !reset_after.is_finite() {
         return;
     }
-    let reset_at = Instant::now() + Duration::from_secs_f64(reset_after.clamp(0.0, MAX_WAIT.as_secs_f64()));
+    let now = Instant::now();
+    let reset_at = now + Duration::from_secs_f64(reset_after.clamp(0.0, MAX_WAIT.as_secs_f64()));
+    let remaining = remaining.max(0.0) as u32;
     let mut routes = ROUTES.lock().unwrap();
     // Routes whose window is over say nothing any more: drop them now and
     // then, so the map doesn't keep one per channel ever opened.
     if routes.len() >= 256 {
-        let now = Instant::now();
         routes.retain(|_, r| r.reset_at > now);
     }
-    routes.insert(route.to_string(), Route { remaining: remaining as u32, reset_at });
+    let merged = match routes.get(route) {
+        // Concurrent responses on the same reset window can arrive out of order:
+        // keep the tighter remaining budget and the later reset instant.
+        Some(prev)
+            if prev.reset_at > now
+                && prev.reset_at.max(reset_at).saturating_duration_since(prev.reset_at.min(reset_at))
+                    < Duration::from_secs(2) =>
+        {
+            Route {
+                remaining: prev.remaining.min(remaining),
+                reset_at: prev.reset_at.max(reset_at),
+            }
+        }
+        _ => Route { remaining, reset_at },
+    };
+    routes.insert(route.to_string(), merged);
 }
 
 /// Discord answered 429: hold the route (or, for the global limit, every
@@ -201,5 +217,22 @@ mod tests {
         assert!(reserve(route, now).is_zero());
         assert_eq!(reserve(route, now), Duration::from_secs(5));
         assert!(reserve(route, now + Duration::from_secs(6)).is_zero());
+    }
+
+    #[test]
+    fn out_of_order_responses_keep_tighter_remaining() {
+        let route = "GET/test/concurrent";
+        let mut h_low = HeaderMap::new();
+        h_low.insert("x-ratelimit-remaining", "0".parse().unwrap());
+        h_low.insert("x-ratelimit-reset-after", "5.0".parse().unwrap());
+        update(route, &h_low);
+
+        let mut h_high = HeaderMap::new();
+        h_high.insert("x-ratelimit-remaining", "4".parse().unwrap());
+        h_high.insert("x-ratelimit-reset-after", "4.9".parse().unwrap());
+        update(route, &h_high);
+
+        let routes = ROUTES.lock().unwrap();
+        assert_eq!(routes.get(route).unwrap().remaining, 0);
     }
 }

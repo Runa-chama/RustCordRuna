@@ -122,12 +122,17 @@ impl SearchQuery {
 }
 
 pub(crate) fn url_encode(s: &str) -> String {
-    s.bytes()
-        .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
-            _ => format!("%{b:02X}"),
-        })
-        .collect()
+    use std::fmt::Write as _;
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
+            _ => {
+                let _ = write!(out, "%{b:02X}");
+            }
+        }
+    }
+    out
 }
 
 /// A path as it may be logged: without its query string (search text, IDs).
@@ -687,7 +692,9 @@ impl Http {
         }
         let route = ratelimit::route_key(&method, path);
         guard::note(&method, path, body.as_ref());
-        let mut trace = Sent::start(&method, path, Duration::ZERO);
+        let waiting = Instant::now();
+        ratelimit::acquire(&route).await;
+        let mut trace = Sent::start(&method, path, waiting.elapsed());
         match answer(req, &route, &mut trace).await? {
             Some((status, text)) => {
                 let body = serde_json::from_str(&text).unwrap_or(Value::Null);
