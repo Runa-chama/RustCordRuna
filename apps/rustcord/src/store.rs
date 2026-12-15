@@ -682,10 +682,45 @@ impl Store {
         if let Some(g) = self.guilds.remove(&id) {
             for c in g.channels {
                 self.channels.remove(&c);
+                self.messages.remove(&c);
+                self.read_states.remove(&c);
+                self.typing.remove(&c);
+                self.muted_channels.remove(&c);
+                self.channel_mute_until.remove(&c);
+                self.channel_notify.remove(&c);
+                self.channel_flags.remove(&c);
+                self.joined_threads.remove(&c);
+                if let Some(users) = self.voice.remove(&c) {
+                    for u in users {
+                        self.voice_flags.remove(&(c, u));
+                    }
+                }
             }
+        }
+        // Also prune any threads belonging to this guild.
+        let orphan_threads: Vec<Id> = self
+            .channels
+            .iter()
+            .filter_map(|(cid, ch)| (ch.guild_id == Some(id)).then_some(*cid))
+            .collect();
+        for cid in orphan_threads {
+            self.channels.remove(&cid);
+            self.messages.remove(&cid);
+            self.read_states.remove(&cid);
+            self.typing.remove(&cid);
+            self.joined_threads.remove(&cid);
         }
         self.guild_order.retain(|g| *g != id);
         self.my_roles.remove(&id);
+        self.muted_guilds.remove(&id);
+        self.hide_muted.remove(&id);
+        self.notify_level.remove(&id);
+        self.default_notify.remove(&id);
+        self.guild_notify.remove(&id);
+        self.members.retain(|(gid, _), _| *gid != id);
+        self.members_requested.retain(|(gid, _)| *gid != id);
+        self.member_lists.retain(|(gid, _), _| *gid != id);
+        self.voice_at.retain(|(gid, _), _| *gid != Some(id));
     }
 
     pub fn upsert_channel(&mut self, v: &Value) {
@@ -1076,23 +1111,28 @@ impl Store {
         let base = self.base_perms(gid);
         let can_view = |c: &Channel| base.and_then(|b| self.channel_perms_from(c, b)).is_none_or(|p| p & permissions::VIEW_CHANNEL != 0);
 
-        let mut rows = Vec::new();
-        let mut top: Vec<&Channel> = chans
-            .iter()
-            .copied()
-            .filter(|c| c.kind != channel_kind::GUILD_CATEGORY && c.parent_id.is_none() && can_view(c))
-            .collect();
+        let mut rows = Vec::with_capacity(chans.len());
+        let mut top: Vec<&Channel> = Vec::new();
+        let mut cats: Vec<&Channel> = Vec::new();
+        let mut by_parent: HashMap<Id, Vec<&Channel>> = HashMap::new();
+        for &c in &chans {
+            if c.kind == channel_kind::GUILD_CATEGORY {
+                cats.push(c);
+            } else if can_view(c) {
+                match c.parent_id {
+                    None => top.push(c),
+                    Some(pid) => by_parent.entry(pid).or_default().push(c),
+                }
+            }
+        }
         top.sort_by_key(order);
         rows.extend(top.into_iter().flat_map(&row));
 
-        let mut cats: Vec<&Channel> = chans.iter().copied().filter(|c| c.kind == channel_kind::GUILD_CATEGORY).collect();
         cats.sort_by_key(|c| (c.position, c.id));
         for cat in cats {
-            let mut children: Vec<&Channel> = chans
-                .iter()
-                .copied()
-                .filter(|c| c.parent_id == Some(cat.id) && can_view(c))
-                .collect();
+            let Some(mut children) = by_parent.remove(&cat.id) else {
+                continue;
+            };
             if children.is_empty() {
                 continue;
             }
@@ -1443,6 +1483,13 @@ impl Store {
         let Some(gid) = Id::from_value(&v["guild_id"]) else { return };
         let Some(list_id) = v["id"].as_str() else { return };
         let mut fresh_presences = Vec::new();
+        let mut fresh_members = Vec::new();
+        let mut record_fresh = |parsed: &Option<ListItem>| {
+            if let Some(ListItem::Member { user, presence, nick, roles, styles, .. }) = parsed {
+                fresh_presences.push((user.clone(), presence.clone()));
+                fresh_members.push((user.id, MemberInfo { nick: nick.clone(), roles: roles.clone(), styles: styles.clone() }));
+            }
+        };
         let list = self.member_lists.entry((gid, list_id.to_string())).or_default();
         if let Some(n) = v["member_count"].as_u64() {
             list.member_count = n as u32;
@@ -1475,12 +1522,16 @@ impl Store {
                         if list.items.len() <= idx {
                             list.items.resize(idx + 1, None);
                         }
-                        list.items[idx] = parse_list_item(item);
+                        let parsed = parse_list_item(item);
+                        record_fresh(&parsed);
+                        list.items[idx] = parsed;
                     }
                 }
                 "INSERT" => {
                     let idx = index(&op["index"]).min(list.items.len());
-                    list.items.insert(idx, parse_list_item(&op["item"]));
+                    let parsed = parse_list_item(&op["item"]);
+                    record_fresh(&parsed);
+                    list.items.insert(idx, parsed);
                 }
                 "UPDATE" => {
                     let idx = index(&op["index"]);
@@ -1490,7 +1541,9 @@ impl Store {
                     if list.items.len() <= idx {
                         list.items.resize(idx + 1, None);
                     }
-                    list.items[idx] = parse_list_item(&op["item"]);
+                    let parsed = parse_list_item(&op["item"]);
+                    record_fresh(&parsed);
+                    list.items[idx] = parsed;
                 }
                 "DELETE" => {
                     let idx = index(&op["index"]);
@@ -1507,14 +1560,7 @@ impl Store {
                 _ => {}
             }
         }
-        // Keep the shared presence/user/member caches warm from the list.
-        let mut fresh_members = Vec::new();
-        for item in list.items.iter().flatten() {
-            if let ListItem::Member { user, presence, nick, roles, styles, .. } = item {
-                fresh_presences.push((user.clone(), presence.clone()));
-                fresh_members.push((user.id, MemberInfo { nick: nick.clone(), roles: roles.clone(), styles: styles.clone() }));
-            }
-        }
+        // Keep the shared presence/user/member caches warm from updated items only.
         for (u, p) in fresh_presences {
             // People RustCord already tracks get live PRESENCE_UPDATEs; the list's
             // copy is this server's view and mustn't replace theirs.
@@ -1791,16 +1837,32 @@ impl Store {
         if self.messages.len() <= MAX_LOADED_CHANNELS {
             return;
         }
-        let keep = |m: &Message| m.meta.pending || m.meta.failed || m.meta.deleted || !m.meta.edit_history.is_empty();
+        let unsent = |m: &Message| m.meta.pending || m.meta.failed;
+        let logged = |m: &Message| m.meta.deleted || !m.meta.edit_history.is_empty();
+        // First evict ordinary channels beyond MAX_LOADED_CHANNELS.
         let mut victims: Vec<(Instant, Id)> = self
             .messages
             .iter()
-            .filter(|(id, cm)| **id != channel && !cm.loading && !cm.list.iter().any(keep))
+            .filter(|(id, cm)| **id != channel && !cm.loading && !cm.list.iter().any(|m| unsent(m) || logged(m)))
             .map(|(id, cm)| (cm.viewed.unwrap_or(now), *id))
             .collect();
         victims.sort();
         for (_, id) in victims.into_iter().take(self.messages.len() - MAX_LOADED_CHANNELS) {
             self.messages.remove(&id);
+        }
+        // Hard cap so MessageLogger channels cannot grow RAM without bound.
+        let hard_cap = MAX_LOADED_CHANNELS * 2;
+        if self.messages.len() > hard_cap {
+            let mut logged_victims: Vec<(Instant, Id)> = self
+                .messages
+                .iter()
+                .filter(|(id, cm)| **id != channel && !cm.loading && !cm.list.iter().any(unsent))
+                .map(|(id, cm)| (cm.viewed.unwrap_or(now), *id))
+                .collect();
+            logged_victims.sort();
+            for (_, id) in logged_victims.into_iter().take(self.messages.len() - hard_cap) {
+                self.messages.remove(&id);
+            }
         }
     }
 
@@ -1883,17 +1945,40 @@ impl Store {
         cm.loading = false;
         cm.stale = false;
         cm.error = None;
-        for m in msgs {
-            match cm.list.binary_search_by_key(&m.id, |x| x.id) {
-                // Keep local plugin state (MessageLogger history) on refetch.
-                Ok(i) => {
-                    let meta = std::mem::take(&mut cm.list[i].meta);
-                    cm.list[i] = m;
-                    cm.list[i].meta = meta;
+        // Merge sorted pages in O(N + M) instead of shifting `cm.list` per message.
+        msgs.sort_by_key(|m| m.id);
+        let existing = std::mem::take(&mut cm.list);
+        let mut merged = Vec::with_capacity(existing.len() + msgs.len());
+        let mut ex_it = existing.into_iter().peekable();
+        let mut new_it = msgs.into_iter().peekable();
+        while let (Some(a), Some(b)) = (ex_it.peek(), new_it.peek()) {
+            match a.id.cmp(&b.id) {
+                std::cmp::Ordering::Less => merged.push(ex_it.next().unwrap()),
+                std::cmp::Ordering::Greater => merged.push(new_it.next().unwrap()),
+                std::cmp::Ordering::Equal => {
+                    let mut old = ex_it.next().unwrap();
+                    let mut fresh = new_it.next().unwrap();
+                    // Keep local plugin state (MessageLogger history) on refetch.
+                    fresh.meta = std::mem::take(&mut old.meta);
+                    merged.push(fresh);
                 }
-                Err(i) => cm.list.insert(i, m),
             }
         }
+        merged.extend(ex_it);
+        merged.extend(new_it);
+        // Keep history bounded even when scrolling far back.
+        let history_cap = MAX_MESSAGES_PER_CHANNEL * 4;
+        if merged.len() > history_cap {
+            if before.is_some() {
+                // Scrolling up: keep the older side the user is reading.
+                merged.truncate(history_cap);
+            } else {
+                let extra = merged.len() - history_cap;
+                merged.drain(..extra);
+                cm.has_more = true;
+            }
+        }
+        cm.list = merged;
     }
 
     /// Name colour from the highest coloured role, like Discord.
@@ -1975,14 +2060,24 @@ impl Store {
             .map(String::from)
             .or_else(|| self.users.get(&user).map(|u| u.display_name().to_string()))
             .unwrap_or_else(|| crate::i18n::tr("Someone").into());
+        let now = Instant::now();
         let list = self.typing.entry(ch).or_default();
-        list.retain(|t| t.user != user);
-        list.push(Typist { user, name, since: Instant::now() });
+        list.retain(|t| t.user != user && now.saturating_duration_since(t.since) < TYPING_TIMEOUT);
+        list.push(Typist { user, name, since: now });
+        if self.typing.len() > 64 {
+            self.typing.retain(|_, l| {
+                l.retain(|t| now.saturating_duration_since(t.since) < TYPING_TIMEOUT);
+                !l.is_empty()
+            });
+        }
     }
 
     pub fn typing_stop(&mut self, channel: Id, user: Id) {
         if let Some(list) = self.typing.get_mut(&channel) {
             list.retain(|t| t.user != user);
+            if list.is_empty() {
+                self.typing.remove(&channel);
+            }
         }
     }
 

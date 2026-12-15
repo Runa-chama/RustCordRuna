@@ -425,6 +425,7 @@ impl Backend {
 /// One friend-list change waiting its turn in [`relationship_queue`].
 struct RelJob {
     http: Http,
+    em: Emitter,
     user: Id,
     op: RelOp,
     /// Where it was clicked (None: a follow-up of an earlier change for the
@@ -455,7 +456,7 @@ const REL_BACKOFF: std::time::Duration = std::time::Duration::from_secs(30);
 /// in a burst (each its own parallel request, none saying where it was
 /// clicked) got an account locked by Discord until its password was reset.
 /// A captcha or an account error drops the rest of the queue.
-async fn relationship_queue(mut rx: UnboundedReceiver<RelJob>, em: Emitter) {
+async fn relationship_queue(mut rx: UnboundedReceiver<RelJob>) {
     use std::time::Instant;
     let mut recent: VecDeque<Instant> = VecDeque::new();
     let mut last: Option<Instant> = None;
@@ -479,7 +480,7 @@ async fn relationship_queue(mut rx: UnboundedReceiver<RelJob>, em: Emitter) {
             tokio::time::sleep_until(tokio::time::Instant::from_std(ready)).await;
         }
 
-        let RelJob { http, user, op, location } = job;
+        let RelJob { http, em, user, op, location } = job;
         let location = match location {
             Some(l) => {
                 locations.insert(user, l);
@@ -541,7 +542,7 @@ async fn relationship_queue(mut rx: UnboundedReceiver<RelJob>, em: Emitter) {
             let mut dropped = 0;
             while let Ok(j) = rx.try_recv() {
                 dropped += 1;
-                em.emit(Event::RelationshipDone { user: j.user });
+                j.em.emit(Event::RelationshipDone { user: j.user });
             }
             if dropped > 0 {
                 log::warn!("friends: {why}; dropped {dropped} queued friend-list changes");
@@ -790,7 +791,7 @@ async fn run(mut rx: UnboundedReceiver<Command>, base: Emitter) {
     // Friend-list changes, one at a time and paced (see `relationship_queue`).
     let rel_queue = {
         let (tx, rx) = unbounded_channel::<RelJob>();
-        tokio::spawn(relationship_queue(rx, em.clone()));
+        tokio::spawn(relationship_queue(rx));
         tx
     };
     // Messages, one at a time and in order (see `send_queue`).
@@ -799,8 +800,38 @@ async fn run(mut rx: UnboundedReceiver<Command>, base: Emitter) {
         tokio::spawn(self::send_queue(rx));
         tx
     };
+    // Camera opens run off-loop so they don't stall other backend commands.
+    let (camera_tx, mut camera_rx) = unbounded_channel::<(Emitter, Result<voice::Camera, String>)>();
 
-    while let Some(cmd) = rx.recv().await {
+    loop {
+        let cmd = tokio::select! {
+            maybe = rx.recv() => match maybe {
+                Some(cmd) => cmd,
+                None => break,
+            },
+            Some((cam_em, opened)) = camera_rx.recv() => {
+                let was_on = video_on;
+                let result = match (opened, &call) {
+                    (Ok(camera), Some(c)) => {
+                        if c.set_camera(Some(&camera)) {
+                            video_on = true;
+                            Ok(Some(std::sync::Arc::new(camera)))
+                        } else {
+                            Err("the call has ended".to_string())
+                        }
+                    }
+                    (Ok(_), None) => Err("you're not connected to voice".to_string()),
+                    (Err(e), _) => Err(e),
+                };
+                if video_on != was_on {
+                    if let (Some((guild, channel, mute, deaf)), Some(g)) = (voice_where, &gateway) {
+                        let _ = g.send(GatewayCommand::Send(voice_state(guild, Some(channel), mute, deaf, video_on)));
+                    }
+                }
+                cam_em.emit(Event::Camera(result));
+                continue;
+            }
+        };
         // (This thread's share of the allocator, now and then.)
         crate::diagnostics::release_this_threads_memory();
         match cmd {
@@ -811,6 +842,16 @@ async fn run(mut rx: UnboundedReceiver<Command>, base: Emitter) {
                 if let Some(h) = registry.take() {
                     h.abort();
                 }
+                call.take();
+                voice_where = None;
+                video_on = false;
+                if let Ok(mut s) = spotify_token.lock() {
+                    *s = None;
+                }
+                if let Ok(mut s) = spotify_now.lock() {
+                    *s = None;
+                }
+                *ack_token.lock().await = None;
                 em = base.for_session(session);
                 http = Http::new(Some(token.clone()));
                 // Discord refusing the login on a request ends the session
@@ -1158,6 +1199,9 @@ async fn run(mut rx: UnboundedReceiver<Command>, base: Emitter) {
                             let body = serde_json::json!({ "urls": wanted });
                             if let Ok(v) = http.request(reqwest::Method::POST, &format!("/applications/{client_id}/external-assets"), Some(body)).await {
                                 if let Ok(mut a) = assets.lock() {
+                                    if a.len() > 512 {
+                                        a.clear();
+                                    }
                                     for item in v.as_array().into_iter().flatten() {
                                         if let (Some(url), Some(path)) = (item["url"].as_str(), item["external_asset_path"].as_str()) {
                                             a.insert(url.to_string(), format!("mp:{path}"));
@@ -1166,7 +1210,14 @@ async fn run(mut rx: UnboundedReceiver<Command>, base: Emitter) {
                                 }
                             }
                         }
-                        let mut map = assets.lock().map(|a| a.clone()).unwrap_or_default();
+                        let mut map = std::collections::HashMap::new();
+                        if let Ok(a) = assets.lock() {
+                            for url in crate::rpc::image_urls(activity) {
+                                if let Some(path) = a.get(&url) {
+                                    map.insert(url, path.clone());
+                                }
+                            }
+                        }
                         // Pictures named by key ("map_forest"): the gateway wants
                         // the asset's ID, from the application's asset list.
                         if crate::rpc::names_asset_keys(activity) {
@@ -1315,20 +1366,27 @@ async fn run(mut rx: UnboundedReceiver<Command>, base: Emitter) {
                     busy.store(false, SeqCst);
                 });
             }
-            Command::Camera(device) => {
-                let was_on = video_on;
-                let result = match device {
-                    None => {
-                        if let Some(c) = &call {
-                            c.set_camera(None);
-                        }
-                        video_on = false;
-                        Ok(None)
+            Command::Camera(device) => match device {
+                None => {
+                    let was_on = video_on;
+                    if let Some(c) = &call {
+                        c.set_camera(None);
                     }
-                    Some(device) => {
-                        let wake = em.waker();
-                        // Opening a camera takes up to a second: off the async threads. A camera
-                        // another preview just let go of can need a moment, hence the retries.
+                    video_on = false;
+                    if video_on != was_on {
+                        if let (Some((guild, channel, mute, deaf)), Some(g)) = (voice_where, &gateway) {
+                            let _ = g.send(GatewayCommand::Send(voice_state(guild, Some(channel), mute, deaf, video_on)));
+                        }
+                    }
+                    em.emit(Event::Camera(Ok(None)));
+                }
+                Some(device) => {
+                    let wake = em.waker();
+                    let cam_em = em.clone();
+                    let cam_tx = camera_tx.clone();
+                    // Opening a camera takes up to a second: spawn off the backend loop so
+                    // messages, acks and voice controls stay responsive.
+                    tokio::spawn(async move {
                         let opened = tokio::task::spawn_blocking(move || {
                             let device = if device.is_empty() {
                                 voice::cameras().into_iter().next().map(|c| c.id).ok_or_else(|| "no camera is connected".to_string())?
@@ -1350,27 +1408,10 @@ async fn run(mut rx: UnboundedReceiver<Command>, base: Emitter) {
                         })
                         .await
                         .unwrap_or_else(|_| Err("the camera could not be started".into()));
-                        match (opened, &call) {
-                            (Ok(camera), Some(c)) => {
-                                if c.set_camera(Some(&camera)) {
-                                    video_on = true;
-                                    Ok(Some(std::sync::Arc::new(camera)))
-                                } else {
-                                    Err("the call has ended".to_string())
-                                }
-                            }
-                            (Ok(_), None) => Err("you're not connected to voice".to_string()),
-                            (Err(e), _) => Err(e),
-                        }
-                    }
-                };
-                if video_on != was_on {
-                    if let (Some((guild, channel, mute, deaf)), Some(g)) = (voice_where, &gateway) {
-                        let _ = g.send(GatewayCommand::Send(voice_state(guild, Some(channel), mute, deaf, video_on)));
-                    }
+                        let _ = cam_tx.send((cam_em, opened));
+                    });
                 }
-                em.emit(Event::Camera(result));
-            }
+            },
             Command::VoiceSelfState { mute, deaf } => {
                 // The device gates first (what you hear and send changes at once), then one
                 // voice state update tells Discord and everyone else.
@@ -1570,11 +1611,14 @@ async fn run(mut rx: UnboundedReceiver<Command>, base: Emitter) {
             }
             Command::RequestMembers { guild, users } => {
                 if let Some(g) = &gateway {
-                    let ids: Vec<String> = users.iter().map(|u| u.to_string()).collect();
-                    let _ = g.send(GatewayCommand::Send(serde_json::json!({
-                        "op": 8,
-                        "d": { "guild_id": guild.to_string(), "user_ids": ids, "presences": false }
-                    })));
+                    let guild = guild.to_string();
+                    for chunk in users.chunks(100) {
+                        let ids: Vec<String> = chunk.iter().map(|u| u.to_string()).collect();
+                        let _ = g.send(GatewayCommand::Send(serde_json::json!({
+                            "op": 8,
+                            "d": { "guild_id": guild, "user_ids": ids, "presences": false }
+                        })));
+                    }
                 }
             }
             Command::FetchPins(channel) => {
@@ -1606,13 +1650,13 @@ async fn run(mut rx: UnboundedReceiver<Command>, base: Emitter) {
             }
             Command::Relationship { user, add, location } => {
                 let op = if add { RelOp::Add } else { RelOp::Remove };
-                let _ = rel_queue.send(RelJob { http: http.clone(), user, op, location: Some(location) });
+                let _ = rel_queue.send(RelJob { http: http.clone(), em: em.clone(), user, op, location: Some(location) });
             }
             Command::AcceptStranger { user } => {
-                let _ = rel_queue.send(RelJob { http: http.clone(), user, op: RelOp::AcceptStranger, location: None });
+                let _ = rel_queue.send(RelJob { http: http.clone(), em: em.clone(), user, op: RelOp::AcceptStranger, location: None });
             }
             Command::AddFriendSolved { user, captcha, stranger } => {
-                let _ = rel_queue.send(RelJob { http: http.clone(), user, op: RelOp::Solved { captcha, stranger }, location: None });
+                let _ = rel_queue.send(RelJob { http: http.clone(), em: em.clone(), user, op: RelOp::Solved { captcha, stranger }, location: None });
             }
             Command::Logout { done } => {
                 if let Some(g) = gateway.take() {
@@ -1621,6 +1665,16 @@ async fn run(mut rx: UnboundedReceiver<Command>, base: Emitter) {
                 if let Ok(mut p) = presence.lock() {
                     p.stop();
                 }
+                call.take();
+                voice_where = None;
+                video_on = false;
+                if let Ok(mut s) = spotify_token.lock() {
+                    *s = None;
+                }
+                if let Ok(mut s) = spotify_now.lock() {
+                    *s = None;
+                }
+                *ack_token.lock().await = None;
                 tokio::spawn(end_session(std::mem::replace(&mut http, Http::new(None)), done));
                 if let Some(h) = registry.take() {
                     h.abort();
@@ -1700,13 +1754,27 @@ async fn run(mut rx: UnboundedReceiver<Command>, base: Emitter) {
             Command::FetchBytes(url) => {
                 let (client, em) = (http.plain_client().clone(), em.clone());
                 tokio::spawn(async move {
+                    const MAX_FETCH_BYTES: usize = 32 << 20;
                     let result = async {
-                        let resp = client.get(&url).send().await?.error_for_status()?;
-                        Ok::<_, reqwest::Error>(resp.bytes().await?)
+                        let mut resp = client
+                            .get(&url)
+                            .send()
+                            .await
+                            .and_then(|r| r.error_for_status())
+                            .map_err(|e| e.without_url().to_string())?;
+                        if resp.content_length().is_some_and(|n| n > MAX_FETCH_BYTES as u64) {
+                            return Err("file too large".to_string());
+                        }
+                        let mut buf = Vec::new();
+                        while let Some(chunk) = resp.chunk().await.map_err(|e| e.without_url().to_string())? {
+                            if buf.len().saturating_add(chunk.len()) > MAX_FETCH_BYTES {
+                                return Err("file too large".to_string());
+                            }
+                            buf.extend_from_slice(&chunk);
+                        }
+                        Ok::<_, String>(std::sync::Arc::<[u8]>::from(buf))
                     }
-                    .await
-                    .map(|b| std::sync::Arc::<[u8]>::from(b.to_vec()))
-                    .map_err(|e| e.without_url().to_string());
+                    .await;
                     em.emit(Event::Bytes { url, result });
                 });
             }
