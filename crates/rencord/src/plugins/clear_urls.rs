@@ -71,7 +71,7 @@ impl Rule {
 
     fn matches(&self, host: &str, key: &str) -> bool {
         let key_ok = if self.prefix { key.starts_with(&self.param) } else { key == self.param };
-        key_ok && self.domain.as_deref().map_or(true, |d| domain_matches(host, d))
+        key_ok && self.domain.as_deref().is_none_or(|d| domain_matches(host, d))
     }
 }
 
@@ -81,9 +81,24 @@ fn domain_matches(host: &str, pattern: &str) -> bool {
         return true;
     }
     if let Some(base) = pattern.strip_suffix(".*") {
-        return host.starts_with(&format!("{base}.")) || host.contains(&format!(".{base}."));
+        // Match `<base>.<tld>`, `<sub...>.<base>.<tld>`, or `<base>.<2nd>.<ccTLD>`
+        // (e.g. amazon.com, smile.amazon.co.jp) without matching `amazon.evil.com`.
+        let mut labels = host.rsplit('.');
+        let Some(tld) = labels.next() else {
+            return false;
+        };
+        let Some(second) = labels.next() else {
+            return false;
+        };
+        if second == base {
+            return !tld.is_empty();
+        }
+        if matches!(second, "co" | "com" | "ne" | "net" | "or" | "org" | "ac" | "gov" | "edu") && tld.len() == 2 {
+            return labels.next() == Some(base);
+        }
+        return false;
     }
-    host == pattern || host.ends_with(&format!(".{pattern}"))
+    host == pattern || (host.len() > pattern.len() && host.ends_with(pattern) && host.as_bytes()[host.len() - pattern.len() - 1] == b'.')
 }
 
 fn url_regex() -> &'static Regex {
@@ -91,18 +106,21 @@ fn url_regex() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"https?://[^\s<>]+").expect("valid regex"))
 }
 
-fn rules(cx: &Cx) -> Vec<Rule> {
+fn default_rules() -> &'static [Rule] {
+    static RULES: OnceLock<Vec<Rule>> = OnceLock::new();
+    RULES.get_or_init(|| DEFAULT_RULES.iter().copied().filter_map(Rule::parse).collect())
+}
+
+fn custom_rules(cx: &Cx) -> Vec<Rule> {
     let custom = cx.settings.text("customRules");
-    DEFAULT_RULES
-        .iter()
-        .copied()
-        .chain(custom.lines())
-        .filter_map(Rule::parse)
-        .collect()
+    if custom.trim().is_empty() {
+        return Vec::new();
+    }
+    custom.lines().filter_map(Rule::parse).collect()
 }
 
 /// Remove tracking parameters from a single URL. `None` if nothing changed.
-fn clean_url(raw: &str, rules: &[Rule]) -> Option<String> {
+fn clean_url(raw: &str, rules: &[Rule], extra: &[Rule]) -> Option<String> {
     let mut url = Url::parse(raw).ok()?;
     let host = url.host_str()?.to_ascii_lowercase();
     let host = host.trim_start_matches("www.").to_string();
@@ -113,7 +131,7 @@ fn clean_url(raw: &str, rules: &[Rule]) -> Option<String> {
     let tracked = |segment: &str| {
         let name = segment.split('=').next().unwrap_or(segment);
         let name = url::form_urlencoded::parse(name.as_bytes()).next().map(|(k, _)| k.into_owned()).unwrap_or_default();
-        rules.iter().any(|r| r.matches(&host, &name))
+        rules.iter().chain(extra.iter()).any(|r| r.matches(&host, &name))
     };
     let segments: Vec<&str> = query.split('&').collect();
     let kept: Vec<&str> = segments.iter().copied().filter(|s| !tracked(s)).collect();
@@ -140,7 +158,10 @@ fn clean_url(raw: &str, rules: &[Rule]) -> Option<String> {
 }
 
 /// Clean every URL in `text`, leaving everything else untouched.
-fn clean_text(text: &str, rules: &[Rule]) -> String {
+fn clean_text_with(text: &str, rules: &[Rule], extra: &[Rule]) -> String {
+    if !text.contains("://") {
+        return text.to_string();
+    }
     url_regex()
         .replace_all(text, |caps: &regex::Captures| {
             let full = &caps[0];
@@ -161,12 +182,17 @@ fn clean_text(text: &str, rules: &[Rule]) -> String {
                 end -= c.len_utf8();
             }
             let (url, tail) = full.split_at(end);
-            match clean_url(url, rules) {
+            match clean_url(url, rules, extra) {
                 Some(cleaned) => format!("{cleaned}{tail}"),
                 None => full.to_string(),
             }
         })
         .into_owned()
+}
+
+#[cfg(test)]
+fn clean_text(text: &str, rules: &[Rule]) -> String {
+    clean_text_with(text, rules, &[])
 }
 
 impl Plugin for ClearUrls {
@@ -195,13 +221,18 @@ impl Plugin for ClearUrls {
     }
 
     fn before_send(&mut self, cx: &Cx, msg: &mut OutgoingMessage) -> bool {
-        msg.content = clean_text(&msg.content, &rules(cx));
+        if !msg.content.contains("://") {
+            return true;
+        }
+        let extra = custom_rules(cx);
+        msg.content = clean_text_with(&msg.content, default_rules(), &extra);
         true
     }
 
     fn before_edit(&mut self, cx: &Cx, _channel: Id, content: &mut String) -> bool {
-        if cx.settings.bool("cleanEdits") {
-            *content = clean_text(content, &rules(cx));
+        if cx.settings.bool("cleanEdits") && content.contains("://") {
+            let extra = custom_rules(cx);
+            *content = clean_text_with(content, default_rules(), &extra);
         }
         true
     }
@@ -258,5 +289,13 @@ mod tests {
     fn untouched_text_is_identical() {
         let s = "no links (here) at all https://rust-lang.org)";
         assert_eq!(clean_text(s, &defaults()), s);
+    }
+
+    #[test]
+    fn wildcard_tld_does_not_match_unrelated_domains() {
+        assert!(domain_matches("amazon.com", "amazon.*"));
+        assert!(domain_matches("smile.amazon.co.jp", "amazon.*"));
+        assert!(!domain_matches("amazon.evil.com", "amazon.*"));
+        assert!(!domain_matches("a.amazon.example.org", "amazon.*"));
     }
 }

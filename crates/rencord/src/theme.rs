@@ -452,6 +452,9 @@ pub fn parse_color(input: &str) -> Option<Rgba> {
     let open = s.find('(')?;
     let func = &s[..open];
     let close = s.rfind(')')?;
+    if close <= open {
+        return None;
+    }
     let args: Vec<&str> = s[open + 1..close]
         .split(|c: char| c == ',' || c == '/' || c.is_whitespace())
         .filter(|a| !a.is_empty())
@@ -497,6 +500,9 @@ fn parse_alpha(a: &str) -> Option<u8> {
 }
 
 fn parse_hex(hex: &str) -> Option<Rgba> {
+    if !hex.is_ascii() {
+        return None;
+    }
     let digit = |i: usize| u8::from_str_radix(&hex[i..i + 1], 16).ok().map(|d| d * 17);
     let pair = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok();
     match hex.len() {
@@ -640,5 +646,13 @@ mod tests {
         // Names stay names: whitespace folded, the absurd dropped.
         assert_eq!(families(&format!("  Comic   Sans MS ,, {} ", "x".repeat(65))), list(&["Comic Sans MS"]));
         assert_eq!(families(&"a,".repeat(40)).len(), 16);
+    }
+
+    #[test]
+    fn malformed_and_non_ascii_colors_do_not_panic() {
+        assert_eq!(parse_color(")("), None);
+        assert_eq!(parse_color("rgb)1,2,3("), None);
+        assert_eq!(parse_color("#éa"), None);
+        assert_eq!(parse_color("#あいう"), None);
     }
 }
