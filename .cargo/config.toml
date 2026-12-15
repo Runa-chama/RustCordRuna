@@ -1,6 +1,0 @@
-# Machine-local: the CMake found on PATH here is 3.29.2, which is older than
-# the "Visual Studio 18 2026" generator that cmake-crate picks for VS 2026
-# (libopus fails to configure). Point it at the newer CMake that ships with
-# Visual Studio. Not committed: other machines have other VS paths.
-[env]
-CMAKE = "C:/Program Files/Microsoft Visual Studio/18/Community/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe"

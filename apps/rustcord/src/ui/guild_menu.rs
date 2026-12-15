@@ -396,9 +396,10 @@ impl RustCord {
         if self.new_since.is_some_and(|n| self.store.channels.get(&n.channel).is_some_and(|c| c.guild_id.is_some_and(|g| guilds.contains(&g)))) {
             self.new_since = None;
         }
-        // Discord's client sends at most 100 per request.
-        for chunk in states.chunks(100) {
-            self.api("gm:ack", Method::POST, "/read-states/ack-bulk", Some(json!({ "read_states": chunk })));
+        // Discord's client sends at most 100 per request, one after another.
+        if !states.is_empty() {
+            self.api_results.remove("gm:ack");
+            self.backend.send(crate::backend::Command::AckBulk(states.chunks(100).map(|chunk| json!(chunk)).collect()));
         }
     }
 

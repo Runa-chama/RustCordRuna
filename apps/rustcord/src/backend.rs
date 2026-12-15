@@ -148,6 +148,10 @@ pub enum Command {
     /// Any REST call (settings screens use this): the answer comes back as
     /// `Event::Api` with the same `tag`.
     Api { tag: String, method: reqwest::Method, path: String, body: Option<serde_json::Value> },
+    /// "Mark as Read": Discord's bulk acks (each `read_states` list up to 100),
+    /// sent one after another so the rate limiter can pace them; answered as
+    /// `Api` with the tag "gm:ack".
+    AckBulk(Vec<serde_json::Value>),
     /// A REST call answered whatever its status, as `Ok({"status", "body"})`
     /// (pages that read fields of an error, like the domain proof).
     ApiRaw { tag: String, method: reqwest::Method, path: String, body: Option<serde_json::Value> },
@@ -1480,6 +1484,21 @@ async fn run(mut rx: UnboundedReceiver<Command>, base: Emitter) {
                 tokio::spawn(async move {
                     let result = http.request(method, &path, body).await.map_err(|e| format!("{e:#}"));
                     em.emit(Event::Api { tag, result });
+                });
+            }
+            Command::AckBulk(lists) => {
+                let (http, em) = (http.clone(), em.clone());
+                tokio::spawn(async move {
+                    // (All at once, Discord answered "too many requests" to the later ones.)
+                    for read_states in lists {
+                        let body = serde_json::json!({ "read_states": read_states });
+                        let result = http.request(reqwest::Method::POST, "/read-states/ack-bulk", Some(body)).await.map_err(|e| format!("{e:#}"));
+                        let failed = result.is_err();
+                        em.emit(Event::Api { tag: "gm:ack".into(), result });
+                        if failed {
+                            break;
+                        }
+                    }
                 });
             }
             Command::ApiReason { tag, method, path, body, reason } => {
