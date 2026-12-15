@@ -65,6 +65,9 @@ pub(crate) struct Rtp {
     pub payload_type: u8,
     /// Discord's unofficial extension 5, only after transport authentication.
     pub transport_sequence: Option<u16>,
+    /// The camera's orientation (CVO, extension 4 in Discord's native numbering):
+    /// quarter turns clockwise to show the picture upright.
+    pub rotation: Option<u8>,
     pub payload: Vec<u8>,
 }
 /// Feedback for RustCord's video SSRC, returned only after the whole compound packet validates.
@@ -313,6 +316,7 @@ impl Encryption {
             )
             .ok()?;
         let mut transport_sequence = None;
+        let mut rotation = None;
         if extended {
             let extension_len = usize::from(u16::from_be_bytes(
                 packet[csrc_end + 2..csrc_end + 4].try_into().ok()?,
@@ -322,6 +326,7 @@ impl Encryption {
             }
             if packet[csrc_end..csrc_end + 2] == [0xbe, 0xde] {
                 transport_sequence = Self::transport_sequence(&frame[..extension_len]);
+                rotation = Self::rotation(&frame[..extension_len]);
             }
             frame.drain(..extension_len);
         }
@@ -339,11 +344,23 @@ impl Encryption {
             marker: packet[1] & 0x80 != 0,
             payload_type: packet[1] & 0x7f,
             transport_sequence,
+            rotation,
             payload: frame,
         })
     }
-    fn transport_sequence(mut extensions: &[u8]) -> Option<u16> {
-        let mut sequence = None;
+    fn transport_sequence(extensions: &[u8]) -> Option<u16> {
+        Some(u16::from_be_bytes(Self::element(extensions, 5)?.try_into().ok()?))
+    }
+    /// The CVO byte is `0000CFRR`; only the rotation (RR) is applied, as WebRTC does.
+    fn rotation(extensions: &[u8]) -> Option<u8> {
+        match Self::element(extensions, 4)? {
+            [value] => Some(value & 3),
+            _ => None,
+        }
+    }
+    /// The one-byte-header element `wanted`; none if it repeats or the list is cut short.
+    fn element(mut extensions: &[u8], wanted: u8) -> Option<&[u8]> {
+        let mut found = None;
         while let Some((&header, rest)) = extensions.split_first() {
             extensions = rest;
             let id = header >> 4;
@@ -356,14 +373,11 @@ impl Encryption {
             let length = usize::from(header & 15) + 1;
             let value = extensions.get(..length)?;
             extensions = &extensions[length..];
-            if id == 5 {
-                if length != 2 || sequence.is_some() {
-                    return None;
-                }
-                sequence = Some(u16::from_be_bytes(value.try_into().ok()?));
+            if id == wanted && found.replace(value).is_some() {
+                return None;
             }
         }
-        sequence
+        found
     }
 }
 
@@ -900,6 +914,17 @@ mod tests {
             Encryption::transport_sequence(&[0, 0x51, 0, 7, 0xf0]),
             Some(7)
         );
+        // Extension 4 is the camera's orientation (CVO): quarter turns in its low two bits.
+        let mut turned_header = probe_header.clone();
+        *turned_header.last_mut().unwrap() = 2;
+        let turned = crypto.seal_packet(&turned_header, &[0x40, 0x0b, 0x51, 0, 9, 0, 0, 0, 0, 0, 3]).unwrap();
+        let opened = crypto.open(&turned).unwrap();
+        assert_eq!((opened.rotation, opened.transport_sequence), (Some(3), Some(9)));
+        assert_eq!(crypto.open(&probe).unwrap().rotation, None);
+        for extension in [&[0x41, 1, 0][..], &[0x40], &[0x40, 1, 0x40, 2], &[0x51, 0, 1]] {
+            assert_eq!(Encryption::rotation(extension), None);
+        }
+        assert_eq!(Encryption::rotation(&[0x40, 0]), Some(0));
         crypto.counter = u32::MAX;
         assert!(crypto.seal(&header, b"x").is_err());
         let mut dave = Dave::new(1, Some(2), 3).unwrap();

@@ -254,14 +254,14 @@ fn announce_video(
 pub(crate) fn decrypt_video(
     receivers: &mut Receivers,
     dave: &mut Dave,
-    user: u64,
-    frame: &[u8],
+    received: &crate::video_receive::Received,
     allow_prediction_during_recovery: bool,
 ) -> Option<Encoded> {
+    let user = received.user;
     if !dave.contains(user) {
         return None;
     }
-    let Ok(data) = dave.session.decrypt(user, davey::MediaType::VIDEO, frame) else {
+    let Ok(data) = dave.session.decrypt(user, davey::MediaType::VIDEO, &received.data) else {
         receivers.require_keyframe(user);
         return None;
     };
@@ -273,6 +273,7 @@ pub(crate) fn decrypt_video(
         user,
         data,
         keyframe,
+        rotation: received.rotation,
     })
 }
 
@@ -287,7 +288,7 @@ fn receive_stream_video(
 ) -> u64 {
     let mut dropped = 0;
     while let Some(received) = first.take().or_else(|| receivers.pop_timed()) {
-        let Some(frame) = decrypt_video(receivers, dave, received.user, &received.data, false) else {
+        let Some(frame) = decrypt_video(receivers, dave, &received, false) else {
             dropped += 1;
             continue;
         };
@@ -885,6 +886,7 @@ pub(crate) async fn run_stream(
                     stats.bytes(length);
                     receive_reports.receive(rtp.ssrc, rtp.sequence, rtp.timestamp, received_at);
                 }
+                receivers.orient(rtp.ssrc, rtp.sequence, rtp.rotation);
                 let first = receivers.push_timed(rtp.ssrc, rtp.sequence, rtp.timestamp, rtp.marker, &rtp.payload);
                 stats.dropped(receive_stream_video(&mut receivers, &mut playout, &mut sync, &mut dave, first));
             }

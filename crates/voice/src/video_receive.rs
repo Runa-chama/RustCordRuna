@@ -129,6 +129,8 @@ pub(crate) struct Encoded {
     pub user: u64,
     pub data: Vec<u8>,
     pub keyframe: bool,
+    /// Quarter turns clockwise to show the picture upright.
+    pub rotation: u8,
 }
 
 enum Decode {
@@ -299,6 +301,8 @@ struct Source {
     /// Forward original-sequence progress; duplicates/old RTX must not steal recovery.
     activity: Option<(u16, Instant)>,
     last_pli: Option<Instant>,
+    /// The camera's latest orientation and the sequence number that carried it.
+    rotation: Option<(u16, u8)>,
 }
 
 #[derive(Default)]
@@ -325,6 +329,7 @@ pub(crate) struct Received {
     pub user: u64,
     pub source: u32,
     pub timestamp: u32,
+    pub rotation: u8,
     pub data: Vec<u8>,
 }
 impl Receivers {
@@ -480,6 +485,17 @@ impl Receivers {
         }
         !self.awaiting_keyframe.contains(&user)
     }
+    /// Remember a packet's orientation extension; call before queuing that packet.
+    /// Senders only repeat it on keyframes and changes, so it holds until the next one.
+    pub fn orient(&mut self, ssrc: u32, sequence: u16, rotation: Option<u8>) {
+        let Some(rotation) = rotation else { return };
+        let Some((_, _, source)) = self.sources.iter_mut().find(|(s, _, _)| *s == ssrc) else { return };
+        let newer = |last: u16| sequence.wrapping_sub(last) < 32768;
+        // A repaired packet older than the last change must not undo it.
+        if source.rotation.is_none_or(|(at, _)| newer(at)) || source.activity.is_none_or(|(last, _)| newer(last)) {
+            source.rotation = Some((sequence, rotation));
+        }
+    }
     /// Queue RTP and return the first ready access unit. Call `pop` afterwards: filling
     /// one hole can release several pictures, including later RTP timestamps.
     #[cfg(test)]
@@ -574,6 +590,7 @@ impl Receivers {
             }
             let lost = std::mem::take(&mut source.assembler.lost);
             let timestamp = source.assembler.timestamp;
+            let rotation = source.rotation.map_or(0, |(_, rotation)| rotation);
             self.stats.repaired += std::mem::take(&mut source.window.repaired);
             self.stats.incomplete += u64::from(lost);
             self.stats.complete += u64::from(frame.is_some());
@@ -585,6 +602,7 @@ impl Receivers {
                     user,
                     source: ssrc,
                     timestamp,
+                    rotation,
                     data: frame,
                 });
             }
@@ -1038,6 +1056,8 @@ fn decode_loop(
     let mut broken: Vec<u64> = Vec::new();
     let mut publisher = Publisher::new(sink.clone());
     let mut columns = Vec::new();
+    // The picture before it is turned; unused while cameras are upright.
+    let mut upright = Vec::new();
     let mut shown_at: Option<Instant> = None;
     while let Ok(message) = receive.recv() {
         active.retain(|user, lifetime| {
@@ -1095,10 +1115,24 @@ fn decode_loop(
             if !show || !lifetime.load(Ordering::Acquire) {
                 return Ok(());
             }
-            let (width, height) = output_size(planes.width, planes.height);
+            // Sideways pictures are bounded by their width as shown.
+            let sideways = frame.rotation % 2 == 1;
+            let (width, height) = if sideways {
+                let (shown_width, shown_height) = output_size(planes.height, planes.width);
+                (shown_height, shown_width)
+            } else {
+                output_size(planes.width, planes.height)
+            };
+            let (shown_width, shown_height) = if sideways { (height, width) } else { (width, height) };
             let mut converted = Ok(());
-            publisher.publish(width, height, |out| {
-                converted = crate::video_rgba::to_rgba(planes, width, height, &mut columns, out);
+            publisher.publish(shown_width, shown_height, |out| {
+                if frame.rotation == 0 {
+                    converted = crate::video_rgba::to_rgba(planes, width, height, &mut columns, out);
+                    return;
+                }
+                upright.resize(out.len(), 0);
+                converted = crate::video_rgba::to_rgba(planes, width, height, &mut columns, &mut upright);
+                crate::video_rgba::rotate(&upright, width, height, frame.rotation, out);
             })?;
             shown_at = Some(Instant::now());
             converted
@@ -1499,6 +1533,7 @@ mod tests {
                         user: 1,
                         data: data.clone(),
                         keyframe: true,
+                        rotation: 0,
                     },
                 )
                 .unwrap()
@@ -1523,6 +1558,7 @@ mod tests {
                     user: 2,
                     data: vec![0, 0, 0, 1, 0x65, 1, 2, 3],
                     keyframe: true,
+                    rotation: 0,
                 },
             )
             .unwrap()
@@ -1541,6 +1577,41 @@ mod tests {
         let (header, body) = pli(7, 100);
         assert_eq!(header, [0x81, 206, 0, 2, 0, 0, 0, 7]);
         assert_eq!(body, 100u32.to_be_bytes());
+    }
+
+    #[test]
+    fn each_source_remembers_its_latest_orientation() {
+        let mut receivers = Receivers::default();
+        receivers.announce(7, 700).unwrap();
+        receivers.announce(8, 800).unwrap();
+        let mut send = |ssrc, sequence: u16, rotation| {
+            receivers.orient(ssrc, sequence, rotation);
+            receivers.push_timed(ssrc, sequence, u32::from(sequence), true, &[0x65, 1]).unwrap().rotation
+        };
+        assert_eq!(send(700, 1, None), 0);
+        assert_eq!(send(700, 2, Some(1)), 1);
+        // Packets without the extension keep it, and it is one source's alone.
+        assert_eq!(send(700, 3, None), 1);
+        assert_eq!(send(800, 1, None), 0);
+        assert_eq!(send(700, 4, Some(0)), 0);
+        // A late packet from before the last change does not undo it.
+        receivers.orient(700, 2, Some(1));
+        receivers.orient(700, 5, None);
+        assert_eq!(receivers.push_timed(700, 5, 5, true, &[0x65, 1]).unwrap().rotation, 0);
+    }
+
+    #[test]
+    fn decoder_turns_pictures_the_way_the_camera_is_held() {
+        let sink = Output::new(|| {});
+        let (queue, _lost) = spawn_decoder(sink.clone()).unwrap();
+        let data = keyframe(64, 48);
+        for (rotation, size) in [(1, (48, 64)), (2, (64, 48)), (3, (48, 64)), (0, (64, 48))] {
+            assert!(offer(&queue, Encoded { user: 1, data: data.clone(), keyframe: true, rotation }).unwrap());
+            sync(&queue);
+            let frame = sink.latest().unwrap();
+            assert_eq!((frame.width, frame.height), size, "{rotation} quarter turns");
+            assert_eq!(frame.rgba.len(), 64 * 48 * 4);
+        }
     }
 
     #[test]
@@ -1591,6 +1662,7 @@ mod tests {
                         user: 3,
                         data: data.clone(),
                         keyframe: is_keyframe(data),
+                        rotation: 0,
                     },
                     permit,
                     Instant::now() - waited,

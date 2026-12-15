@@ -162,6 +162,22 @@ fn simd() -> bool {
     }
 }
 
+/// Turn a `width`x`height` RGBA picture `turns` quarter turns clockwise (1, 2 or 3) into
+/// `out`, which is the same length: `height` wide for 1 and 3.
+pub(crate) fn rotate(source: &[u8], width: usize, height: usize, turns: u8, out: &mut [u8]) {
+    let source = source.as_chunks::<4>().0;
+    let out_width = if turns % 2 == 1 { height } else { width };
+    for (y, line) in out.as_chunks_mut::<4>().0.chunks_exact_mut(out_width).enumerate() {
+        for (x, pixel) in line.iter_mut().enumerate() {
+            *pixel = source[match turns {
+                1 => (height - 1 - x) * width + y,
+                2 => (height - 1 - y) * width + width - 1 - x,
+                _ => x * width + width - 1 - y,
+            }];
+        }
+    }
+}
+
 #[inline(always)]
 fn clamp(value: i32) -> u8 {
     (value >> 8).clamp(0, 255) as u8
@@ -441,6 +457,18 @@ mod tests {
             chroma: Chroma::Interleaved { uv: &uv, stride: 4 },
         };
         assert!(narrow.validate().is_err());
+    }
+
+    #[test]
+    fn pictures_rotate_clockwise_by_quarter_turns() {
+        // 3x2:  a b c / d e f
+        let source: Vec<u8> = b"abcdef".iter().flat_map(|&p| [p; 4]).collect();
+        for (turns, expected) in [(1, b"daebfc"), (2, b"fedcba"), (3, b"cfbead")] {
+            let mut out = vec![0; source.len()];
+            rotate(&source, 3, 2, turns, &mut out);
+            let expected: Vec<u8> = expected.iter().flat_map(|&p| [p; 4]).collect();
+            assert_eq!(out, expected, "{turns} quarter turns");
+        }
     }
 
     #[test]

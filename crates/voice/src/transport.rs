@@ -306,7 +306,7 @@ fn decode_cameras(
             receivers.require_keyframe(user);
         }
         let allow_prediction = same_source && decoder.queue.counters.pictures.load(std::sync::atomic::Ordering::Relaxed) != 0;
-        let Some(frame) = crate::stream::decrypt_video(receivers, dave, user, &received.data, allow_prediction) else { continue };
+        let Some(frame) = crate::stream::decrypt_video(receivers, dave, &received, allow_prediction) else { continue };
         let keyframe = frame.keyframe;
         if matches!(crate::video_receive::offer(&decoder.queue, frame), Ok(true)) {
             if keyframe {
@@ -335,6 +335,7 @@ fn receive_camera(
         return;
     }
     reports.receive(rtp.ssrc, rtp.sequence, rtp.timestamp, std::time::Instant::now());
+    receivers.orient(rtp.ssrc, rtp.sequence, rtp.rotation);
     let first = receivers.push_timed(rtp.ssrc, rtp.sequence, rtp.timestamp, rtp.marker, &rtp.payload);
     decode_cameras(receivers, dave, decoders, first);
 }
