@@ -42,6 +42,8 @@ const REJOIN_BACKOFF: [Duration; 5] =
     [Duration::from_secs(1), Duration::from_secs(2), Duration::from_secs(4), Duration::from_secs(8), Duration::from_secs(15)];
 /// How long a rejoin waits for Discord to confirm you left before joining anyway.
 const LEAVE_WAIT: Duration = Duration::from_secs(3);
+/// How long a call Discord dropped (close 4014) waits to hear where you went.
+const MOVE_WAIT: Duration = Duration::from_secs(5);
 /// A call that stayed up this long starts its next drop from the first attempt again.
 const STABLE_AFTER: Duration = Duration::from_secs(30);
 
@@ -84,6 +86,37 @@ pub struct Rejoin {
     pub why: String,
 }
 
+/// What a VOICE_STATE_UPDATE about yourself says to the call.
+#[derive(Debug, PartialEq)]
+enum OwnState {
+    /// About another server's call, or the channel you just switched away from.
+    Ignore,
+    /// Another of your devices; `joined`: it is in a voice channel.
+    OtherDevice { joined: bool },
+    /// You're in no channel.
+    Gone,
+    /// You're in this channel (not the call's: somebody moved you).
+    In(Id),
+}
+
+/// `answered`: Discord has confirmed the join of `channel`.
+fn own_voice_state(guild: Option<Id>, channel: Id, answered: bool, my_session: Option<&str>, d: &Value) -> OwnState {
+    // Another of your devices (the official app on your phone…) has its own
+    // voice state: only this session's is about this call.
+    let at = Id::from_value(&d["channel_id"]);
+    if matches!((d["session_id"].as_str(), my_session), (Some(s), Some(mine)) if s != mine) {
+        return OwnState::OtherDevice { joined: at.is_some() };
+    }
+    if Id::from_value(&d["guild_id"]) != guild {
+        return OwnState::Ignore;
+    }
+    match at {
+        None => OwnState::Gone,
+        Some(c) if c != channel && !answered => OwnState::Ignore,
+        Some(c) => OwnState::In(c),
+    }
+}
+
 /// A DM / group DM call as Discord announced it (CALL_CREATE / CALL_UPDATE).
 pub struct DmCall {
     /// Who is still being rung.
@@ -110,6 +143,9 @@ pub struct VoiceSession {
     /// The call is running on the voice server.
     pub started: bool,
     pub connected: bool,
+    /// Discord closed the call's socket (moved or disconnected by a moderator): the
+    /// gateway says which.
+    pub dropped: bool,
     pub ping: Option<u32>,
     /// Who is talking right now (user ids).
     pub speaking: HashSet<u64>,
@@ -611,6 +647,7 @@ impl RustCord {
                 server: None,
                 started: true,
                 connected: true,
+                dropped: false,
                 ping: Some(30),
                 speaking: HashSet::new(),
                 pings: VecDeque::new(),
@@ -769,6 +806,8 @@ impl RustCord {
             return;
         }
         if self.voice.is_some() {
+            // Streams belong to the channel you're leaving.
+            self.end_streams();
             self.backend.send(Command::VoiceDisconnect);
         }
         self.voice = Some(VoiceSession {
@@ -784,6 +823,7 @@ impl RustCord {
             server: None,
             started: false,
             connected: false,
+            dropped: false,
             ping: None,
             speaking: HashSet::new(),
             pings: VecDeque::with_capacity(PING_HISTORY),
@@ -880,39 +920,42 @@ impl RustCord {
         let Some(v) = self.voice.as_mut() else { return };
         match name {
             "VOICE_STATE_UPDATE" if Id::from_value(&d["user_id"]) == me => {
-                // Another of your devices (the official app on your phone…) has its own
-                // voice state: only this session's is about this call.
-                let session = d["session_id"].as_str();
-                let other_device = matches!((session, my_session.as_deref()), (Some(s), Some(mine)) if s != mine);
-                if other_device {
-                    if Id::from_value(&d["channel_id"]).is_some() && v.connected {
-                        // Joined voice elsewhere: Discord moves the call there (like the official app).
-                        log::info!("voice: joined on another device; leaving here");
-                        self.backend.send(Command::VoiceDisconnect);
-                        self.voice = None;
-                        self.toast(crate::i18n::tr("You joined voice on another device."), false);
+                match own_voice_state(v.guild, v.channel, v.session_id.is_some(), my_session.as_deref(), d) {
+                    OwnState::Ignore => return,
+                    OwnState::OtherDevice { joined } => {
+                        if joined && (v.connected || v.dropped) {
+                            // Joined voice elsewhere: Discord moves the call there (like the official app).
+                            log::info!("voice: joined on another device; leaving here");
+                            self.backend.send(Command::VoiceDisconnect);
+                            self.voice = None;
+                            self.toast(crate::i18n::tr("You joined voice on another device."), false);
+                        }
+                        return;
                     }
-                    return;
-                }
-                match Id::from_value(&d["channel_id"]) {
                     // RustCord's own leave during a rejoin: not the end of the call.
-                    None if v.leave_pending => {
+                    OwnState::Gone if v.leave_pending => {
                         v.leave_pending = false;
                         if let Some(r) = v.rejoin.as_mut() {
                             r.departed = true;
                         }
                         return;
                     }
-                    // Moved / disconnected by a moderator, or left elsewhere.
-                    None => {
+                    // Disconnected by a moderator, or left elsewhere.
+                    OwnState::Gone => {
                         self.backend.send(Command::VoiceDisconnect);
                         self.voice = None;
+                        self.voice_cue(crate::audio::Cue::Leave);
                         return;
                     }
-                    Some(c) => {
+                    OwnState::In(c) => {
                         // Moved to another channel by someone: Discord's "moved" sound.
-                        moved = v.connected && v.channel != c;
-                        v.channel = c;
+                        if v.channel != c {
+                            moved = v.connected_at.is_some();
+                            v.channel = c;
+                            v.speaking.clear();
+                            // A connection still being set up was for the old channel.
+                            v.started &= v.connected;
+                        }
                         if let Some(s) = d["session_id"].as_str() {
                             if v.session_id.is_none() {
                                 log::info!("voice: own voice state after {} ms", v.joined_at.elapsed().as_millis());
@@ -939,6 +982,11 @@ impl RustCord {
             _ => return,
         }
         if moved {
+            if let Some(channel) = self.voice.as_ref().map(|v| v.channel) {
+                log::info!("voice: moved to channel {channel}");
+                self.backend.send(Command::VoiceMoved(channel));
+            }
+            self.end_streams();
             self.voice_cue(crate::audio::Cue::UserMoved);
         }
         self.maybe_start_call();
@@ -956,6 +1004,7 @@ impl RustCord {
         let (Some(session_id), Some((token, endpoint))) = (v.session_id.clone(), v.server.clone()) else { return };
         v.started = true;
         v.connected = false;
+        v.dropped = false;
         // The join timeout counts from this connection attempt (a voice server move
         // mid-call starts a new one).
         v.joined_at = Instant::now();
@@ -985,6 +1034,7 @@ impl RustCord {
         v.gen = next_gen();
         v.started = false;
         v.connected = false;
+        v.dropped = false;
         v.session_id = None;
         v.server = None;
         v.speaking.clear();
@@ -1036,6 +1086,7 @@ impl RustCord {
         }
         let mut wake: Option<Duration> = None;
         let mut timed_out = false;
+        let mut unheard = false;
         if let Some(v) = self.voice.as_mut() {
             if let Some(r) = v.rejoin.as_mut() {
                 match r.left_at {
@@ -1055,6 +1106,12 @@ impl RustCord {
                     }
                     Some(_) => wake = Some(Duration::from_millis(200)),
                 }
+            } else if v.dropped {
+                if now >= v.joined_at + MOVE_WAIT {
+                    unheard = true;
+                } else {
+                    wake = Some(v.joined_at + MOVE_WAIT - now);
+                }
             } else if !v.connected {
                 if now >= v.joined_at + JOIN_TIMEOUT {
                     timed_out = true;
@@ -1064,6 +1121,10 @@ impl RustCord {
             } else if v.attempt > 0 && v.up_since.is_some_and(|at| now >= at + STABLE_AFTER) {
                 v.attempt = 0;
             }
+        }
+        if unheard {
+            self.toast(crate::i18n::trf("Voice disconnected: {r}", &[("r", &"Discord disconnected this device from the call")]), true);
+            self.leave_voice();
         }
         if timed_out {
             let why = match self.voice.as_ref() {
@@ -1132,8 +1193,18 @@ impl RustCord {
                 match reason {
                     // RustCord stopped it itself.
                     None => {}
-                    // Discord ended this device's call on purpose (moved to another device,
-                    // disconnected by a moderator, channel deleted): don't fight it.
+                    // Close 4014: moved or disconnected by a moderator, or the channel was
+                    // deleted. Send nothing, as Discord's client: a move brings a new voice
+                    // server, anything else a voice state with no channel.
+                    Some(r) if r.ends_with("disconnected this device from the call") => {
+                        v.started = false;
+                        v.connected = false;
+                        v.dropped = true;
+                        v.server = None;
+                        v.speaking.clear();
+                        v.joined_at = Instant::now();
+                    }
+                    // Discord ended this device's call on purpose (rate limited): don't fight it.
                     Some(r) if r.contains("disconnected this device") => {
                         let channel = v.channel;
                         self.voice = None;
@@ -1604,6 +1675,24 @@ fn ping_graph(ui: &mut Ui, t: &Theme, pings: &[(Instant, u32)]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn your_own_voice_state_is_read_against_the_call() {
+        let (guild, here, there) = (Some(Id(1)), Id(10), Id(11));
+        let state = |g: u64, c: Option<u64>, session: &str| serde_json::json!({ "guild_id": g.to_string(), "channel_id": c.map(|c| c.to_string()), "session_id": session });
+        let read = |answered: bool, d: Value| own_voice_state(guild, here, answered, Some("mine"), &d);
+        assert_eq!(read(true, state(1, Some(10), "mine")), OwnState::In(here));
+        // A moderator moved you.
+        assert_eq!(read(true, state(1, Some(11), "mine")), OwnState::In(there));
+        assert_eq!(read(true, state(1, None, "mine")), OwnState::Gone);
+        // Switching channels: late news of the one you left, before the answer to the join.
+        assert_eq!(read(false, state(1, Some(11), "mine")), OwnState::Ignore);
+        assert_eq!(read(false, state(1, Some(10), "mine")), OwnState::In(here));
+        // Switching servers: leaving the old one isn't the end of the new call.
+        assert_eq!(read(false, state(2, None, "mine")), OwnState::Ignore);
+        assert_eq!(read(true, state(2, Some(20), "phone")), OwnState::OtherDevice { joined: true });
+        assert_eq!(read(true, state(1, None, "phone")), OwnState::OtherDevice { joined: false });
+    }
 
     #[test]
     fn endpoint_names_match_discords() {

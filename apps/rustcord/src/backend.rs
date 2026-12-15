@@ -122,6 +122,8 @@ pub enum Command {
     /// Ask the gateway to put you in (or take you out of: `channel` None) a
     /// voice channel: op 4.
     VoiceState { guild: Option<Id>, channel: Option<Id>, mute: bool, deaf: bool },
+    /// Somebody moved you to this voice channel: later voice state updates name it.
+    VoiceMoved(Id),
     /// Both halves of the voice credentials arrived: start the call.
     /// `gen` tags the call's events, so a replaced call's late events are ignored.
     VoiceConnect { gen: u64, user: Id, session_id: String, token: String, endpoint: String, server: Id, channel: Id },
@@ -1138,6 +1140,18 @@ async fn run(mut rx: UnboundedReceiver<Command>, base: Emitter) {
                 }
                 if let Some(g) = &gateway {
                     let _ = g.send(GatewayCommand::Send(voice_state(guild, channel, mute, deaf, false)));
+                }
+            }
+            Command::VoiceMoved(channel) => {
+                if let Some((guild, at, mute, deaf)) = voice_where.as_mut() {
+                    *at = channel;
+                    // The new channel's call starts without the camera.
+                    if std::mem::take(&mut video_on) {
+                        em.emit(Event::Camera(Ok(None)));
+                        if let Some(g) = &gateway {
+                            let _ = g.send(GatewayCommand::Send(voice_state(*guild, Some(channel), *mute, *deaf, false)));
+                        }
+                    }
                 }
             }
             Command::VoiceConnect { gen, user, session_id, token, endpoint, server, channel } => {
