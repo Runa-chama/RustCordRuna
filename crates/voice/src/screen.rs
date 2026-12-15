@@ -858,6 +858,10 @@ pub(crate) fn encoder(
         .usage_type(UsageType::ScreenContentRealTime)
         .rate_control_mode(RateControlMode::Bitrate)
         .complexity(Complexity::Low)
+        // RustCord: under a tight bitrate (Discord caps streams without Nitro near 4 Mbit/s)
+        // OpenH264 kept the picture sharp by skipping frames, so 1080p60 fell to about 17 fps.
+        // The frame rate asked for is kept; the picture is coarser instead.
+        .skip_frames(false)
         .num_threads(encoder_threads())
         .intra_frame_period(IntraFramePeriod::from_num_frames(
             settings.fps * KEYFRAME_SECONDS,
