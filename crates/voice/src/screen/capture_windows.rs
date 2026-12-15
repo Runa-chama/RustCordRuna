@@ -288,6 +288,7 @@ impl GraphicsCaptureApiHandler for Handler {
         Ok(Self(context.flags))
     }
 
+    #[allow(unsafe_code)] // The context Flush below.
     fn on_frame_arrived(
         &mut self,
         frame: &mut Frame,
@@ -311,7 +312,14 @@ impl GraphicsCaptureApiHandler for Handler {
             "Captured frame could not be read"
         })?;
         let stride = buffer.row_pitch() as usize;
-        self.0.deliver(buffer.as_raw_buffer(), stride, width, height)?;
+        let delivered = self.0.deliver(buffer.as_raw_buffer(), stride, width, height);
+        drop(buffer);
+        // RustCord: `buffer` made a staging texture the size of the frame, and Direct3D 11
+        // destroys a released object only when its context is flushed. Nothing else
+        // flushes this one, so every frame's texture could stay in memory (#276).
+        // SAFETY: the frame's own immediate context, on the capture thread that uses it.
+        unsafe { frame.device_context().Flush() };
+        delivered?;
         if self.0.once {
             control.stop();
         }
