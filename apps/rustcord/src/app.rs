@@ -4429,12 +4429,12 @@ impl eframe::App for RustCord {
             }
             // Who asked for this frame (file:line), to catch redraw loops.
             for c in ctx.repaint_causes() {
-                let key: &'static str = Box::leak(format!("cause {}:{}", c.file.rsplit(['/', '\\']).next().unwrap_or(c.file), c.line).into_boxed_str());
-                if !self.perf.parts.iter().any(|(p, _)| *p == key) {
-                    self.perf.parts.push((key, 0.0));
-                }
-                if let Some(e) = self.perf.parts.iter_mut().find(|(p, _)| *p == key) {
+                let tmp = format!("cause {}:{}", c.file.rsplit(['/', '\\']).next().unwrap_or(c.file), c.line);
+                if let Some(e) = self.perf.parts.iter_mut().find(|(p, _)| *p == tmp.as_str()) {
                     e.1 += 1.0;
+                } else {
+                    let key: &'static str = Box::leak(tmp.into_boxed_str());
+                    self.perf.parts.push((key, 1.0));
                 }
             }
         }

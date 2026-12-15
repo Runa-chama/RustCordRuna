@@ -1729,13 +1729,16 @@ impl RustCord {
                 ui.set_width(ui.available_width());
                 let width = ui.available_width().round();
                 let origin = ui.max_rect().top();
-                let (cached_w, mut heights) = ui
-                    .data(|d| d.get_temp::<(f32, std::sync::Arc<HashMap<Id, f32>>)>(heights_id))
-                    .map(|(w, h)| (w, (*h).clone()))
-                    .unwrap_or_default();
+                type HeightMap = std::sync::Arc<std::sync::Mutex<HashMap<Id, f32>>>;
+                let (cached_w, heights_arc) = ui
+                    .data(|d| d.get_temp::<(f32, HeightMap)>(heights_id))
+                    .unwrap_or_else(|| (width, std::sync::Arc::new(std::sync::Mutex::new(HashMap::new()))));
                 if cached_w != width {
-                    heights.clear();
+                    if let Ok(mut h) = heights_arc.lock() {
+                        h.clear();
+                    }
                 }
+                let mut heights = heights_arc.lock().unwrap_or_else(|e| e.into_inner());
                 let near = viewport.expand2(vec2(0.0, 600.0));
                 ui.add_space(8.0);
                 // Discord anchors a short conversation to the bottom, above the message
@@ -1803,6 +1806,7 @@ impl RustCord {
                 let now = ui.input(|i| i.time);
                 let mut jumped = false;
                 let mut prev: Option<&Message> = None;
+                let mut prev_day: Option<Option<chrono::NaiveDate>> = None;
                 // Rows start on whole points from the top of the list and take whole
                 // points, so a row lays out the same at every scroll position and the
                 // list's height never depends on where it is scrolled to. Pinned to the
@@ -1814,7 +1818,7 @@ impl RustCord {
                         continue;
                     }
                     let day = local_day(&m.timestamp);
-                    let new_day = prev.map(|p| local_day(&p.timestamp)) != Some(day);
+                    let new_day = prev_day != Some(day);
                     let unread_here = marker == Some(m.id);
                     let grouped = !new_day
                         && !unread_here
@@ -1851,6 +1855,7 @@ impl RustCord {
                             // top, which `allocate_space` would add).
                             ui.add_space(h);
                             prev = Some(m);
+                            prev_day = Some(day);
                             continue;
                         }
                     }
@@ -1875,13 +1880,15 @@ impl RustCord {
                     }
                     heights.insert(m.id, ui.cursor().top() - start);
                     prev = Some(m);
+                    prev_day = Some(day);
                 }
                 if let Some(compact) = self.wave_state(channel, cm) {
                     self.wave_prompt(ui, channel, compact, actions);
                 }
                 // Discord keeps ~30 px between the last message and the box.
                 ui.add_space(23.0);
-                ui.data_mut(|d| d.insert_temp(heights_id, (width, std::sync::Arc::new(heights))));
+                drop(heights);
+                ui.data_mut(|d| d.insert_temp(heights_id, (width, heights_arc)));
                 let at_bottom = viewport.bottom() >= ui.cursor().top() - origin - 2.0;
                 // For auto_ack: scrolled up, the channel isn't read yet (as in Discord).
                 ui.data_mut(|d| d.insert_temp(egui::Id::new(("chat_at_bottom", ch.0)), at_bottom));
@@ -3395,7 +3402,7 @@ impl RustCord {
         // Streamer Mode → Hide invite links.
         let masked = super::HIDE_INVITES.load(std::sync::atomic::Ordering::Relaxed).then(|| mask_invites(text));
         let text = masked.as_deref().unwrap_or(text);
-        let blocks = markdown::parse(text);
+        let blocks = markdown::parse_cached(text);
         // Emoji-only messages are shown "jumbo", like Discord.
         let emoji_size = match emoji {
             Some(px) => px,
@@ -3412,7 +3419,7 @@ impl RustCord {
         let edited = self.edited_suffix.take();
         let last = blocks.len().saturating_sub(1);
         let edited_inline = edited && matches!(blocks.last(), Some(Block::Line { inlines, .. }) if !inlines.is_empty());
-        for (block_index, block) in blocks.into_iter().enumerate() {
+        for (block_index, block) in blocks.iter().enumerate() {
             let first_block = block_index == 0;
             let (quote_first, quote_last) = quote_edges[block_index];
             match block {
@@ -3440,7 +3447,7 @@ impl RustCord {
                                 }
                             };
                             let mut at = 0;
-                            for (start, end, tok) in crate::highlight::highlight(&lang, &code) {
+                            for &(start, end, tok) in crate::highlight::highlight(lang, code).iter() {
                                 use crate::highlight::Tok;
                                 push(&mut job, &code[at..start], s.code);
                                 let color = match tok {
@@ -3464,6 +3471,7 @@ impl RustCord {
                         });
                 }
                 Block::Line { kind, inlines } => {
+                    let kind = *kind;
                     if inlines.is_empty() {
                         // A blank line is a full (empty) line in Discord.
                         ui.add_space(lh.unwrap_or((base * 1.15).round()));
@@ -3561,8 +3569,10 @@ impl RustCord {
         let measure = |s: &str, font: FontId| ui.fonts(|f| f.layout_no_wrap(s.replace(['\u{FE0E}', '\u{FE0F}'], ""), font, Color32::WHITE).size().x);
         let chip = |s: String| measure(&s, crate::style::medium(base)) + 4.0;
         let mut widest: f32 = 0.0;
-        for block in markdown::parse(text) {
+        let blocks = markdown::parse_cached(text);
+        for block in blocks.iter() {
             let Block::Line { kind, inlines } = block else { return f32::INFINITY };
+            let kind = *kind;
             let mut w = match kind {
                 LineKind::Quote => 16.0,
                 LineKind::Bullet(d) | LineKind::Numbered(_, d) => 16.0 * (d as f32 + 1.0),
@@ -3574,7 +3584,7 @@ impl RustCord {
                 LineKind::Heading(_) => text_px(),
                 _ => base,
             };
-            for inline in &inlines {
+            for inline in inlines {
                 w += match inline {
                     Inline::Text(s, st) if st.code => measure(s, FontId::monospace((size * 0.85).round())) + 6.0,
                     Inline::Text(s, st) => {
@@ -4529,10 +4539,12 @@ impl RustCord {
                 self.save_prefs();
             }
             Some(n) if n >= 10 => {
-                if let (Some((r, _)), Some(fix)) = (&word, replacement) {
-                    let before = draft[..r.start].chars().count();
-                    draft.replace_range(r.clone(), &fix);
-                    caret = Some(before + fix.chars().count());
+                if let (Some((r, expected)), Some(fix)) = (&word, replacement) {
+                    if draft.get(r.clone()) == Some(expected.as_str()) {
+                        let before = draft[..r.start].chars().count();
+                        draft.replace_range(r.clone(), &fix);
+                        caret = Some(before + fix.chars().count());
+                    }
                 }
             }
             Some(_) => match crate::clipboard::read() {

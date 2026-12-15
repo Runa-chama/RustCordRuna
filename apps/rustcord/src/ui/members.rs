@@ -27,18 +27,14 @@ impl RustCord {
             match id {
                 "online" => crate::i18n::tr("Online").into(),
                 "offline" => crate::i18n::tr("Offline").into(),
-                other => roles.iter().find(|r| r.id.to_string() == other).map(|r| r.name.clone()).unwrap_or_else(|| other.into()),
+                other => other
+                    .parse::<u64>()
+                    .ok()
+                    .map(Id)
+                    .and_then(|rid| roles.iter().find(|r| r.id == rid))
+                    .map(|r| r.name.clone())
+                    .unwrap_or_else(|| other.into()),
             }
-        };
-        let name_color = |member_roles: &[Id]| -> Color32 {
-            roles
-                .iter()
-                .filter(|r| r.color != 0 && member_roles.contains(&r.id))
-                .max_by_key(|r| r.position)
-                .map(|r| rgb(r.color))
-                // (Accessibility → Role Colours: only "in names" colours the list.)
-                .filter(|_| super::ROLE_COLORS.load(std::sync::atomic::Ordering::Relaxed) == 0)
-                .unwrap_or(t.interactive_normal)
         };
 
         let list = self.store.member_lists.get(&(gid, list_id));
@@ -105,13 +101,13 @@ impl RustCord {
                         ui.add_space(4.0);
                     }
                     Some(ListItem::Member { user, nick, roles: member_roles, presence, boosting_since, .. }) => {
-                        let styled = self.user_in(user, Some(gid));
-                        let user: &discord::model::User = &styled;
                         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), super::dense(44.0)), Sense::click());
-                        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
                         if !ui.is_rect_visible(rect) {
                             continue;
                         }
+                        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+                        let styled = self.user_in(user, Some(gid));
+                        let user: &discord::model::User = &styled;
                         let inner = rect.shrink2(vec2(8.0, 1.0));
                         // Nameplate under the row; filled in once the name's width is known.
                         let plate_slot = ui.painter().add(egui::Shape::Noop);
@@ -138,9 +134,17 @@ impl RustCord {
                         let sub = super::SubLine::of(presence);
                         let painter = ui.painter_at(inner.with_max_x(inner.right() - 4.0));
                         let font = super::name_font(user, crate::style::medium(16.0));
-                        let has_role_color = self.store.role_color(Some(gid), member_roles).is_some();
+                        let role_col = self.store.role_color(Some(gid), member_roles);
                         let style_color = super::name_style_colors(user).and_then(|c| c.first().copied()).map(|c| Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8));
-                        let color = if has_role_color { name_color(member_roles) } else { style_color.unwrap_or_else(|| name_color(member_roles)) };
+                        let color = if let Some(c) = role_col {
+                            if super::ROLE_COLORS.load(std::sync::atomic::Ordering::Relaxed) == 0 {
+                                rgb(c)
+                            } else {
+                                t.interactive_normal
+                            }
+                        } else {
+                            style_color.unwrap_or(t.interactive_normal)
+                        };
                         let y = if sub.is_some() { inner.center().y - 8.0 } else { inner.center().y };
                         let galley = painter.layout_no_wrap(name, font, color);
                         let name_w = galley.size().x;

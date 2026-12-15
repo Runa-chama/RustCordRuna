@@ -951,7 +951,7 @@ pub fn release_idle() {
         }
         if let Some(state) = clips.get_mut(&key) {
             if let State::Ready(clip, _) = state {
-                kept -= clip.byte_size();
+                kept = kept.saturating_sub(clip.byte_size());
                 *state = State::Released(Arc::new(clip.still()), false);
             }
         }

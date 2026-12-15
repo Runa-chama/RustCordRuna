@@ -435,8 +435,11 @@ fn channel_row_ex(ui: &mut Ui, t: &Theme, selected: bool, unread: bool, muted: b
 /// the name, before the badge, the user count or the hover buttons.
 fn channel_row(ui: &mut Ui, t: &Theme, selected: bool, unread: bool, muted: bool, mentions: u32, icon_text: &str, name: &str, right: RowRight) -> (Response, Rect) {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), super::dense(34.0)), Sense::click());
-    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     let inner = Rect::from_min_max(pos2(rect.left() + 8.0, rect.top() + 1.0), pos2(rect.right() - 8.0, rect.bottom() - 1.0));
+    if !ui.is_rect_visible(rect) {
+        return (resp, inner);
+    }
+    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     let hovered = resp.hovered();
     let bg = if selected {
         t.bg_selected
@@ -547,6 +550,9 @@ impl UserLimitPill {
 /// into the row, the name in the channel font. `last`: the spine ends here.
 fn thread_row(ui: &mut Ui, t: &Theme, selected: bool, unread: bool, muted: bool, mentions: u32, name: &str, last: bool) -> Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), super::dense(34.0)), Sense::click());
+    if !ui.is_rect_visible(rect) {
+        return resp;
+    }
     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     let inner = Rect::from_min_max(pos2(rect.left() + 36.0, rect.top() + 1.0), pos2(rect.right() - 8.0, rect.bottom() - 1.0));
     let hovered = resp.hovered();
@@ -1833,17 +1839,23 @@ impl RustCord {
 
         let mut select = None;
         // Pinned DMs first (Discord: its own group, newest message first like the rest).
-        let pinned: Vec<Id> = self.store.dm_list().into_iter().filter(|id| self.store.pinned_dms.contains(id)).collect();
+        let all_dms = self.store.dm_list();
         let mut menu_at: Option<(Id, egui::Pos2)> = None;
         let mut hovered_dm = None;
         let mut close_dm: Option<(Id, bool)> = None;
         let mut leave_group: Option<Id> = None;
         let mut wave_dm: Option<Id> = None;
-        let mut order = pinned.clone();
-        order.extend(self.store.dm_list().into_iter().filter(|id| !pinned.contains(id)));
+        let mut order: Vec<Id> = Vec::with_capacity(all_dms.len());
+        order.extend(all_dms.iter().copied().filter(|id| self.store.pinned_dms.contains(id)));
+        order.extend(all_dms.into_iter().filter(|id| !self.store.pinned_dms.contains(id)));
         for id in order {
-            let is_pinned = pinned.contains(&id);
             let Some(c) = self.store.channels.get(&id) else { continue };
+            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), super::dense(44.0)), Sense::click());
+            if !ui.is_rect_visible(rect) {
+                continue;
+            }
+            let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+            let is_pinned = self.store.pinned_dms.contains(&id);
             let name = self.store.label(c);
             let is_group = c.kind == channel_kind::GROUP_DM;
             let recipient = (c.kind == channel_kind::DM).then(|| c.recipients.first()).flatten();
@@ -1860,9 +1872,6 @@ impl RustCord {
                 None => Some(super::SubLine::Text(crate::i18n::trf("{n} Members", &[("n", &(c.recipients.len() + 1))]))),
             };
             let tag = recipient.and_then(|u| u.server_tag());
-
-            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), super::dense(44.0)), Sense::click());
-            let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
             let inner = Rect::from_min_max(pos2(rect.left() + 8.0, rect.top() + 1.0), pos2(rect.right() - 8.0, rect.bottom() - 1.0));
             let bg = if selected {
                 t.bg_selected

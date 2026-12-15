@@ -262,6 +262,7 @@ impl VideoPlayer {
         };
         if let Some(img) = frame {
             match &mut self.texture {
+                Some(t) if t.size() == img.size => t.set_partial([0, 0], img, egui::TextureOptions::LINEAR),
                 Some(t) => t.set(img, egui::TextureOptions::LINEAR),
                 None => self.texture = Some(ctx.load_texture("rustcord-video", img, egui::TextureOptions::LINEAR)),
             }
@@ -407,14 +408,24 @@ fn download_to_file(url: &str, stop: &AtomicBool) -> Result<String, String> {
 }
 
 fn run(url: &str, shared: &Arc<Mutex<Shared>>, ctl: &Arc<Ctl>, ctx: &egui::Context) -> Result<(), String> {
+    struct TempFileGuard(Option<String>);
+    impl Drop for TempFileGuard {
+        fn drop(&mut self) {
+            if let Some(path) = self.0.take() {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
     // Stream it; if Windows can't open the address itself, fall back to a
     // downloaded copy on disk.
     let mut source = url.to_string();
-    let mut audio_running = false;
+    let mut _temp_guard = TempFileGuard(None);
+    let mut audio_stop: Option<Arc<AtomicBool>> = None;
     loop {
-        if !audio_running {
-            audio_running = true;
-            spawn_audio(source.clone(), shared.clone(), ctl.clone());
+        if audio_stop.is_none() {
+            let stop = Arc::new(AtomicBool::new(false));
+            spawn_audio(source.clone(), shared.clone(), ctl.clone(), stop.clone());
+            audio_stop = Some(stop);
         }
         match play_once(&source, shared, ctl, ctx) {
             Ok(()) => {}
@@ -422,10 +433,16 @@ fn run(url: &str, shared: &Arc<Mutex<Shared>>, ctl: &Arc<Ctl>, ctx: &egui::Conte
                 let never_started = shared.lock().map(|s| !s.started).unwrap_or(false);
                 if never_started && source == url && !ctl.stop.load(Ordering::Relaxed) {
                     log::info!("video: couldn't stream ({e}); downloading it instead");
+                    if let Some(prev_stop) = audio_stop.take() {
+                        prev_stop.store(true, Ordering::Relaxed);
+                    }
                     clear_temp();
                     source = download_to_file(url, &ctl.stop).map_err(|e| crate::i18n::trf("Couldn't load the video: {e}", &[("e", &e)]))?;
-                    audio_running = false;
+                    _temp_guard.0 = Some(source.clone());
                     continue;
+                }
+                if let Some(prev_stop) = audio_stop.take() {
+                    prev_stop.store(true, Ordering::Relaxed);
                 }
                 return Err(crate::i18n::trf("Couldn't play the video: {e}", &[("e", &e)]));
             }
@@ -458,12 +475,12 @@ fn run(url: &str, shared: &Arc<Mutex<Shared>>, ctl: &Arc<Ctl>, ctx: &egui::Conte
 /// The sound thread: decodes blocks into a small queue the audio output
 /// drains; a full queue (paused, or simply ahead) makes it wait.
 #[cfg(windows)]
-fn spawn_audio(source: String, shared: Arc<Mutex<Shared>>, ctl: Arc<Ctl>) {
+fn spawn_audio(source: String, shared: Arc<Mutex<Shared>>, ctl: Arc<Ctl>, audio_stop: Arc<AtomicBool>) {
     let _ = std::thread::Builder::new().name("rustcord-video-audio".into()).spawn(move || {
         let (tx, rx) = sync_channel::<Block>(AUDIO_QUEUE);
         let mut rx = Some(rx);
         let gen = std::cell::Cell::new(ctl.audio_gen.load(Ordering::Relaxed));
-        let stopped = || ctl.stop.load(Ordering::Relaxed);
+        let stopped = || ctl.stop.load(Ordering::Relaxed) || audio_stop.load(Ordering::Relaxed);
         let mut seek = || {
             let (secs, g) = ctl.audio_seek.lock().ok()?.take()?;
             gen.set(g);
@@ -510,7 +527,7 @@ fn spawn_audio(source: String, shared: Arc<Mutex<Shared>>, ctl: Arc<Ctl>) {
 }
 
 #[cfg(not(windows))]
-fn spawn_audio(_: String, _: Arc<Mutex<Shared>>, _: Arc<Ctl>) {}
+fn spawn_audio(_: String, _: Arc<Mutex<Shared>>, _: Arc<Ctl>, _: Arc<AtomicBool>) {}
 
 /// Decode from the start (or the pending seek) to the end, at real speed.
 #[cfg(windows)]

@@ -222,23 +222,34 @@ fn lang(name: &str) -> Option<Lang> {
 }
 
 /// Byte ranges of `code` and their classes (gaps are plain).
-pub fn highlight(lang_name: &str, code: &str) -> Vec<(usize, usize, Tok)> {
+pub fn highlight(lang_name: &str, code: &str) -> std::sync::Arc<[(usize, usize, Tok)]> {
+    use std::hash::{Hash, Hasher};
+    use std::sync::Arc;
+    type Entry = (String, String, Arc<[(usize, usize, Tok)]>);
     thread_local! {
-        static CACHE: RefCell<HashMap<(String, String), Vec<(usize, usize, Tok)>>> = RefCell::new(HashMap::new());
+        static CACHE: RefCell<HashMap<u64, Entry>> = RefCell::new(HashMap::new());
     }
-    // Keyed by the code itself, not a hash of it: the ranges index into it,
-    // so another block's ranges must never come back.
-    let key = (lang_name.to_string(), code.to_string());
-    if let Some(hit) = CACHE.with(|c| c.borrow().get(&key).cloned()) {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    lang_name.hash(&mut hasher);
+    code.hash(&mut hasher);
+    let hash = hasher.finish();
+    // Keyed by hash with exact `(lang_name, code)` equality check: zero allocations
+    // on cache hits, and another block's ranges can never come back on collision.
+    if let Some(hit) = CACHE.with(|c| {
+        c.borrow()
+            .get(&hash)
+            .filter(|(l, s, _)| l == lang_name && s == code)
+            .map(|(_, _, toks)| Arc::clone(toks))
+    }) {
         return hit;
     }
-    let out = tokenize(lang_name, code);
+    let out: Arc<[(usize, usize, Tok)]> = Arc::from(tokenize(lang_name, code));
     CACHE.with(|c| {
         let mut c = c.borrow_mut();
         if c.len() > 256 {
             c.clear();
         }
-        c.insert(key, out.clone());
+        c.insert(hash, (lang_name.to_string(), code.to_string(), Arc::clone(&out)));
     });
     out
 }
@@ -537,7 +548,7 @@ mod tests {
     use super::*;
 
     fn classes(lang: &str, code: &str) -> Vec<(String, Tok)> {
-        highlight(lang, code).into_iter().map(|(s, e, t)| (code[s..e].to_string(), t)).collect()
+        highlight(lang, code).iter().map(|&(s, e, t)| (code[s..e].to_string(), t)).collect()
     }
 
     #[test]

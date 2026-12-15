@@ -72,6 +72,38 @@ pub fn parse(src: &str) -> Vec<Block> {
     }
 }
 
+/// Cached [`parse`]: avoids re-parsing identical message/embed markdown every frame.
+pub fn parse_cached(text: &str) -> std::sync::Arc<[Block]> {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::hash::{Hash, Hasher};
+    use std::sync::Arc;
+    type Entry = (String, Arc<[Block]>);
+    thread_local! {
+        static CACHE: RefCell<HashMap<u64, Entry>> = RefCell::new(HashMap::new());
+    }
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut hasher);
+    let hash = hasher.finish();
+    if let Some(hit) = CACHE.with(|c| {
+        c.borrow()
+            .get(&hash)
+            .filter(|(s, _)| s == text)
+            .map(|(_, b)| Arc::clone(b))
+    }) {
+        return hit;
+    }
+    let parsed: Arc<[Block]> = Arc::from(parse(text));
+    CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.len() >= 512 {
+            c.clear();
+        }
+        c.insert(hash, (text.to_string(), Arc::clone(&parsed)));
+    });
+    parsed
+}
+
 fn parse_lines(text: &str, blocks: &mut Vec<Block>, spoilers: &mut usize) {
     let text = text.strip_prefix('\n').unwrap_or(text);
     let text = text.strip_suffix('\n').unwrap_or(text);

@@ -297,6 +297,9 @@ impl LruTextures {
         drop_stale_decoded();
         crate::video::release_idle();
         let mut gone_clips = HashSet::new();
+        // Hard GPU memory budget (256 MiB): evict least-recently-used textures
+        // even before their TTL if a media-heavy session fills the cache.
+        const TEXTURE_BUDGET: usize = 256 << 20;
         let still_used: HashSet<String> = {
             let mut cache = self.cache.lock().expect("textures");
             cache.retain(|(uri, _), tex| {
@@ -313,6 +316,25 @@ impl LruTextures {
                 }
                 keep
             });
+            let mut total_bytes: usize = cache.values().map(|t| t.handle.byte_size()).sum();
+            if total_bytes > TEXTURE_BUDGET {
+                let mut lru: Vec<(Instant, (String, egui::TextureOptions))> =
+                    cache.iter().map(|(k, t)| (t.used, k.clone())).collect();
+                lru.sort_unstable_by_key(|(used, _)| *used);
+                for (_, key) in lru {
+                    if total_bytes <= TEXTURE_BUDGET {
+                        break;
+                    }
+                    if let Some(tex) = cache.remove(&key) {
+                        total_bytes = total_bytes.saturating_sub(tex.handle.byte_size());
+                        if tex.frame.is_some() {
+                            gone_clips.insert(key.0);
+                        } else if let Some(b) = gif_base(&key.0) {
+                            gone_clips.insert(b.to_string());
+                        }
+                    }
+                }
+            }
             cache.iter().filter_map(|((u, _), tex)| if tex.frame.is_some() { Some(u.clone()) } else { gif_base(u).map(String::from) }).collect()
         };
         for b in gone_clips.difference(&still_used) {
