@@ -19,7 +19,7 @@ fn rgb(c: u32) -> Color32 {
 impl RustCord {
     pub fn member_list_ui(&mut self, ui: &mut Ui) {
         let t = self.theme.clone();
-        let Some(ch) = self.current_channel else { return };
+        let Some(ch) = self.current_channel.map(|c| self.store.member_list_channel(c)) else { return };
         let Some((gid, list_id)) = self.store.list_id_for(ch) else { return };
         // Borrowed, not cloned: this runs every frame.
         let roles: &[discord::model::Role] = self.store.guilds.get(&gid).map(|g| g.guild.roles.as_slice()).unwrap_or(&[]);

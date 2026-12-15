@@ -1472,10 +1472,17 @@ impl Store {
 
     /// The member list id for a guild channel.
     pub fn list_id_for(&self, channel: Id) -> Option<(Id, String)> {
-        let c = self.channels.get(&channel)?;
+        let c = self.channels.get(&self.member_list_channel(channel))?;
         let gid = c.guild_id?;
         let everyone = self.guilds.get(&gid)?.guild.roles.iter().find(|r| r.id == gid).map(Role::permission_bits).unwrap_or(0);
         Some((gid, member_list_id(everyone, &c.permission_overwrites)))
+    }
+
+    /// The channel whose member list `channel` shows: a thread (a forum post
+    /// too) shows its parent's, the channel its permissions come from (#264:
+    /// the thread's own came up empty).
+    pub fn member_list_channel(&self, channel: Id) -> Id {
+        self.channels.get(&channel).filter(|c| channel_kind::is_thread(c.kind)).and_then(|c| c.parent_id).unwrap_or(channel)
     }
 
     /// GUILD_MEMBER_LIST_UPDATE: SYNC / INSERT / UPDATE / DELETE / INVALIDATE.
