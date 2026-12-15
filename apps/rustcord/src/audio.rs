@@ -435,7 +435,12 @@ impl AudioPlayer {
     /// The looping call sound that should be playing now (`None`: silence). Cheap to call
     /// every frame; a sound that hasn't been downloaded yet starts once it has.
     pub fn set_ring(&mut self, cue: Option<Cue>, volume: f32) {
-        if self.ring.as_ref().map(|(c, _)| *c) == cue {
+        if let Some((c, sink)) = &self.ring {
+            if Some(*c) == cue {
+                sink.set_volume(volume.clamp(0.0, 2.0));
+                return;
+            }
+        } else if cue.is_none() {
             return;
         }
         if let Some((_, sink)) = self.ring.take() {

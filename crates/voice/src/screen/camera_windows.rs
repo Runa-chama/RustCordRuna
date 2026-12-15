@@ -93,7 +93,8 @@ unsafe fn activates() -> Result<Vec<(IMFActivate, Device, String)>, &'static str
         MFEnumDeviceSources(&attributes, &mut list, &mut count).map_err(|_| UNAVAILABLE)?;
         let mut out = Vec::new();
         if !list.is_null() {
-            for slot in std::slice::from_raw_parts_mut(list, count.min(64) as usize) {
+            let slots = std::slice::from_raw_parts_mut(list, count as usize);
+            for slot in slots.iter_mut().take(64) {
                 let Some(activate) = slot.take() else { continue };
                 let name = text(&activate, &MF_DEVSOURCE_ATTRIBUTE_FRIENDLY_NAME)
                     .unwrap_or_else(|| "Camera".into());
@@ -110,6 +111,9 @@ unsafe fn activates() -> Result<Vec<(IMFActivate, Device, String)>, &'static str
                     },
                     link.to_lowercase(),
                 ));
+            }
+            for slot in slots.iter_mut().skip(64) {
+                drop(slot.take());
             }
             CoTaskMemFree(Some(list.cast()));
         }

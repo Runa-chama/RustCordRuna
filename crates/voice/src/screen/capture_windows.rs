@@ -227,7 +227,8 @@ impl Flags {
         let source_len = stride
             .checked_mul(height as usize)
             .ok_or("Captured frame stride is invalid")?;
-        if stride < row_bytes || source_len > MAX_RAW_BYTES {
+        // Allow GPU RowPitch alignment padding (up to 4 KiB per row) beyond the packed 4K row size.
+        if stride < row_bytes || stride > row_bytes.saturating_add(4096) || source_len > MAX_RAW_BYTES.saturating_mul(2) {
             return Err("Captured frame stride exceeds the 4K limit");
         }
         if source.len() < source_len {
@@ -595,14 +596,27 @@ fn request_access(stop: &AtomicBool) -> Result<(), &'static str> {
     if ALLOWED.get().is_some() {
         return Ok(());
     }
+    struct RoGuard(bool);
+    impl Drop for RoGuard {
+        fn drop(&mut self) {
+            if self.0 {
+                // SAFETY: Balanced with the successful RoInitialize below on this thread.
+                #[allow(unsafe_code)]
+                unsafe {
+                    windows::Win32::System::WinRT::RoUninitialize();
+                }
+            }
+        }
+    }
     // SAFETY: WinRT activation needs an initialized apartment on this worker thread. Only the
     // consent call below decides the outcome, so an already-initialized mode is harmless.
     #[allow(unsafe_code)]
-    unsafe {
-        let _ = windows::Win32::System::WinRT::RoInitialize(
+    let _ro = RoGuard(unsafe {
+        windows::Win32::System::WinRT::RoInitialize(
             windows::Win32::System::WinRT::RO_INIT_MULTITHREADED,
-        );
-    }
+        )
+        .is_ok()
+    });
     let Ok(operation) =
         GraphicsCaptureAccess::RequestAccessAsync(GraphicsCaptureAccessKind::Programmatic)
     else {

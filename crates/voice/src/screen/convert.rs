@@ -111,46 +111,50 @@ pub(crate) fn bgra_to_yuv420(
         Chroma::Interleaved => (chroma_planes, &mut []),
         Chroma::Planar => chroma_planes.split_at_mut(width * height / 4),
     };
-    std::thread::scope(|scope| {
-        let mut luma = luma;
-        let mut first = 0;
-        while first < height {
-            let count = band_rows.min(height - first);
-            let (band_luma, rest) = luma.split_at_mut(count * width);
-            luma = rest;
-            let chroma_bytes = count / 2 * width / 2;
-            let band_chroma = match chroma {
-                Chroma::Interleaved => {
-                    let (band, rest) = std::mem::take(&mut u).split_at_mut(chroma_bytes * 2);
-                    u = rest;
-                    Out::Interleaved(band)
-                }
-                Chroma::Planar => {
-                    let (band_u, rest_u) = std::mem::take(&mut u).split_at_mut(chroma_bytes);
-                    let (band_v, rest_v) = std::mem::take(&mut v).split_at_mut(chroma_bytes);
-                    (u, v) = (rest_u, rest_v);
-                    Out::Planar(band_u, band_v)
-                }
-            };
-            let job = Band {
-                source: &frame.data,
-                stride: frame.stride,
-                identity,
-                columns: &columns,
-                rows: &rows,
-                width,
-                first,
-                luma: band_luma,
-                chroma: band_chroma,
-            };
-            if first + count >= height {
-                job.run();
-            } else {
-                scope.spawn(move || job.run());
+    let mut jobs = Vec::with_capacity(bands);
+    let mut luma = luma;
+    let mut first = 0;
+    while first < height {
+        let count = band_rows.min(height - first);
+        let (band_luma, rest) = luma.split_at_mut(count * width);
+        luma = rest;
+        let chroma_bytes = count / 2 * width / 2;
+        let band_chroma = match chroma {
+            Chroma::Interleaved => {
+                let (band, rest) = std::mem::take(&mut u).split_at_mut(chroma_bytes * 2);
+                u = rest;
+                Out::Interleaved(band)
             }
-            first += count;
+            Chroma::Planar => {
+                let (band_u, rest_u) = std::mem::take(&mut u).split_at_mut(chroma_bytes);
+                let (band_v, rest_v) = std::mem::take(&mut v).split_at_mut(chroma_bytes);
+                (u, v) = (rest_u, rest_v);
+                Out::Planar(band_u, band_v)
+            }
+        };
+        jobs.push(Band {
+            source: &frame.data,
+            stride: frame.stride,
+            identity,
+            columns: &columns,
+            rows: &rows,
+            width,
+            first,
+            luma: band_luma,
+            chroma: band_chroma,
+        });
+        first += count;
+    }
+    if jobs.len() > 1 {
+        if let Some(pool) = crate::video_rgba::pool() {
+            use rayon::prelude::*;
+            pool.install(|| jobs.into_par_iter().for_each(Band::run));
+        } else {
+            jobs.into_iter().for_each(Band::run);
         }
-    });
+    } else {
+        jobs.into_iter().for_each(Band::run);
+    }
     Ok(())
 }
 

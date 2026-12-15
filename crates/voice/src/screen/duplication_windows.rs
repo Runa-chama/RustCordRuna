@@ -262,6 +262,7 @@ impl Screen {
         let copied = if flags.due() {
             self.copy(resource).map(Some)
         } else {
+            drop(resource);
             Ok(None)
         };
         // SAFETY: a picture was acquired above; it goes back as soon as it is copied.
@@ -280,12 +281,16 @@ impl Screen {
         }
         .map_err(|_| Error::Lost)?;
         let stride = mapped.RowPitch as usize;
-        // SAFETY: a mapped texture's memory holds `RowPitch` bytes for each of its rows, and
-        // stays mapped until the Unmap below.
-        let picture = unsafe {
-            std::slice::from_raw_parts(mapped.pData.cast::<u8>(), stride * height as usize)
+        let delivered = if mapped.pData.is_null() {
+            Err("Mapped desktop duplication frame was null")
+        } else if let Some(len) = stride.checked_mul(height as usize) {
+            // SAFETY: `mapped.pData` is non-null, `len` did not overflow, and the staging
+            // texture stays mapped until the Unmap below.
+            let picture = unsafe { std::slice::from_raw_parts(mapped.pData.cast::<u8>(), len) };
+            flags.deliver(picture, stride, width, height)
+        } else {
+            Err("Captured frame stride is invalid")
         };
-        let delivered = flags.deliver(picture, stride, width, height);
         // SAFETY: mapped above.
         unsafe { self.context.Unmap(&staging, 0) };
         delivered.map(|()| true).map_err(Error::Failed)

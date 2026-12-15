@@ -457,9 +457,19 @@ fn worker(
                 CALL_INPUT_LEVEL.store(level.to_bits(), Ordering::Relaxed);
             }
             // (The mic test ignores Push to Talk: it shows what your microphone picks up.)
-            let threshold = if loopback { crate::settings::send_threshold_db() } else { crate::settings::call_threshold_db() };
-            let threshold = threshold.saturating_add(raised.round() as i16);
-            if active.send_gate.apply(&mut frame, Some(threshold)) {
+            let mode = if loopback {
+                crate::activity::GateMode::VoiceActivity(
+                    crate::settings::send_threshold_db().saturating_add(raised.round() as i16),
+                )
+            } else {
+                match crate::settings::call_gate_mode() {
+                    crate::activity::GateMode::VoiceActivity(db) => {
+                        crate::activity::GateMode::VoiceActivity(db.saturating_add(raised.round() as i16))
+                    }
+                    ptt @ crate::activity::GateMode::PushToTalk { .. } => ptt,
+                }
+            };
+            if active.send_gate.apply_mode(&mut frame, Some(mode)) {
                 let lead = active.send_gate.take_lead();
                 for mut frame in lead.into_iter().chain([frame]) {
                     if loopback {

@@ -250,9 +250,13 @@ impl Decoder {
             let current = self.transform.GetOutputCurrentType(0).map_err(|_| FAILED)?;
             let size = current.GetUINT64(&MF_MT_FRAME_SIZE).map_err(|_| FAILED)?;
             let (width, height) = ((size >> 32) as u32, size as u32);
+            let surface_bytes = (width as usize)
+                .checked_mul(height as usize)
+                .and_then(|n| n.checked_mul(3))
+                .map(|n| n / 2);
             if width == 0
                 || height == 0
-                || (width as usize) * (height as usize) * 3 / 2 > MAX_SURFACE_BYTES
+                || surface_bytes.is_none_or(|b| b > MAX_SURFACE_BYTES)
             {
                 return Err(FAILED);
             }

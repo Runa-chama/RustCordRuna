@@ -1295,6 +1295,7 @@ pub(crate) async fn run(
                                     return Err("Required voice transport encryption is unavailable");
                                 }
                                 let socket = UdpSocket::bind(if address.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" }).await.map_err(|_| "Could not bind voice UDP socket")?;
+                                crate::stream::enlarge_buffers(&socket);
                                 socket.connect(SocketAddr::new(address, port)).await.map_err(|_| "Could not connect voice UDP socket")?;
                                 socket.send(&discovery_request(ssrc)).await.map_err(|_| "Voice UDP discovery failed")?;
                                 udp = Some(socket);

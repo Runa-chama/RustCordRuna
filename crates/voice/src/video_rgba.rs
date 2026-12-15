@@ -73,7 +73,7 @@ impl Planes<'_> {
 
 /// The pool shared by every conversion, created on first use. `None` on a single core or
 /// if the threads cannot start, in which case conversions run on the caller.
-fn pool() -> Option<&'static rayon::ThreadPool> {
+pub(crate) fn pool() -> Option<&'static rayon::ThreadPool> {
     static POOL: OnceLock<Option<rayon::ThreadPool>> = OnceLock::new();
     POOL.get_or_init(|| {
         let threads = std::thread::available_parallelism()

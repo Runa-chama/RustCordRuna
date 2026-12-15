@@ -189,11 +189,13 @@ pub(crate) fn upload(ctx: &egui::Context, slot: &mut Option<egui::TextureHandle>
     if w == 0 || h == 0 || f.rgba.len() < w * h * 4 {
         return;
     }
-    // Opaque RGBA bytes are already Color32's layout: one memcpy, not a
-    // per-pixel conversion (a 1440p frame is 14.7 MB, many times a second).
-    let pixels: Vec<Color32> = bytemuck::cast_slice::<u8, Color32>(&f.rgba[..w * h * 4]).to_vec();
-    let img = egui::ColorImage { size: [w, h], pixels };
+    let raw = &f.rgba[..w * h * 4];
+    let img = match bytemuck::try_cast_slice::<u8, Color32>(raw) {
+        Ok(pixels) => egui::ColorImage { size: [w, h], pixels: pixels.to_vec() },
+        Err(_) => egui::ColorImage::from_rgba_unmultiplied([w, h], raw),
+    };
     match slot {
+        Some(t) if t.size() == img.size => t.set_partial([0, 0], img, egui::TextureOptions::LINEAR),
         Some(t) => t.set(img, egui::TextureOptions::LINEAR),
         None => *slot = Some(ctx.load_texture(name, img, egui::TextureOptions::LINEAR)),
     }

@@ -37,22 +37,51 @@ pub(crate) struct InputGate {
     /// That frame, ramped in, when the gate has just opened.
     lead: Option<[f32; 960]>,
 }
+/// How the send gate decides whether to open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GateMode {
+    VoiceActivity(i16),
+    PushToTalk { held: bool },
+}
+
 impl InputGate {
+    #[cfg(test)]
     pub fn apply(&mut self, frame: &mut [f32; 960], threshold: Option<i16>) -> bool {
-        let Some(threshold) = threshold else {
+        let mode = threshold.map(|t| match t {
+            i16::MIN => GateMode::PushToTalk { held: true },
+            i16::MAX => GateMode::PushToTalk { held: false },
+            db => GateMode::VoiceActivity(db),
+        });
+        self.apply_mode(frame, mode)
+    }
+
+    pub fn apply_mode(&mut self, frame: &mut [f32; 960], mode: Option<GateMode>) -> bool {
+        let Some(mode) = mode else {
             self.gain = 1.0;
             self.remaining = 0;
             self.forget();
             return true;
         };
-        let closing = self.remaining > 0;
-        let held = threshold == i16::MIN;
-        let threshold = f32::from(threshold.clamp(-80, 0)) - if closing { 3.0 } else { 0.0 };
-        if level_db(frame) > threshold {
-            self.remaining = 10;
-        } else {
-            self.remaining = self.remaining.saturating_sub(1);
-        }
+        let ptt_held = match mode {
+            GateMode::PushToTalk { held: true } => {
+                self.remaining = 10;
+                true
+            }
+            GateMode::PushToTalk { held: false } => {
+                self.remaining = 0;
+                false
+            }
+            GateMode::VoiceActivity(threshold) => {
+                let closing = self.remaining > 0;
+                let threshold = f32::from(threshold.clamp(-80, 0)) - if closing { 3.0 } else { 0.0 };
+                if level_db(frame) > threshold {
+                    self.remaining = 10;
+                } else {
+                    self.remaining = self.remaining.saturating_sub(1);
+                }
+                false
+            }
+        };
         let open = self.remaining > 0;
         let audible = open || self.gain > 0.0;
         if !audible {
@@ -64,7 +93,7 @@ impl InputGate {
         // from before the key went down.
         let previous = self.previous.take();
         if self.gain == 0.0
-            && !held
+            && !ptt_held
             && let Some(mut lead) = previous
         {
             self.ramp(&mut lead, true);
@@ -147,6 +176,23 @@ mod tests {
         assert!(!gate.apply(&mut [0.0005; 960], Some(-55)));
         gate.forget();
         assert!(gate.apply(&mut [0.1; 960], Some(-55)) && gate.take_lead().is_none());
+    }
+
+    #[test]
+    fn push_to_talk_closes_on_loud_audio_and_opens_on_silence() {
+        let mut gate = InputGate::default();
+        // Even complete silence opens when PTT is held, without leaking pre-keypress audio.
+        assert!(!gate.apply_mode(&mut [0.5; 960], Some(GateMode::PushToTalk { held: false })));
+        let mut silent = [0.0; 960];
+        assert!(gate.apply_mode(&mut silent, Some(GateMode::PushToTalk { held: true })));
+        assert!(gate.take_lead().is_none());
+        // Releasing PTT must close even when input is full-scale (0 dBFS > -3 dBFS hysteresis).
+        let mut loud = [1.0; 960];
+        assert!(gate.apply_mode(&mut loud, Some(GateMode::PushToTalk { held: false }))); // 5ms fade-out
+        assert_eq!(loud[959], 0.0);
+        let mut loud2 = [1.0; 960];
+        assert!(!gate.apply_mode(&mut loud2, Some(GateMode::PushToTalk { held: false })));
+        assert_eq!(loud2, [0.0; 960]);
     }
 
     #[test]

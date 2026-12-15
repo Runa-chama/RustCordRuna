@@ -165,6 +165,15 @@ pub fn set_push_to_talk(mode: Option<bool>) {
     PUSH_TO_TALK.store(value, Ordering::Release);
 }
 
+/// The call's send gate mode: voice activity threshold, or explicit Push to Talk state.
+pub(crate) fn call_gate_mode() -> crate::activity::GateMode {
+    match PUSH_TO_TALK.load(Ordering::Acquire) {
+        1 => crate::activity::GateMode::PushToTalk { held: false },
+        2 => crate::activity::GateMode::PushToTalk { held: true },
+        _ => crate::activity::GateMode::VoiceActivity(send_threshold_db()),
+    }
+}
+
 /// The call's send threshold: the input sensitivity, or with Push to Talk a level
 /// nothing reaches (key up) or everything does (key held).
 pub(crate) fn call_threshold_db() -> i16 {
