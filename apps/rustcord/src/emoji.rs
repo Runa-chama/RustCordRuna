@@ -331,6 +331,9 @@ mod tests {
         assert_eq!(qualified("\u{2764}"), "\u{2764}\u{FE0F}");
         assert_eq!(qualified("\u{1F980}"), "\u{1F980}");
         assert_eq!(qualified("\u{1F44D}\u{1F3FD}"), "\u{1F44D}\u{1F3FD}");
+        // The picker table's thumbs carry U+FE0F, an Unknown Emoji to Discord's reactions (#278).
+        assert_eq!(qualified("\u{1F44D}\u{FE0F}"), "\u{1F44D}");
+        assert_eq!(qualified("\u{1F44E}\u{FE0F}"), "\u{1F44E}");
     }
 
     #[test]

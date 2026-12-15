@@ -3316,6 +3316,7 @@ impl RustCord {
 
     /// Add your reaction if you haven't reacted with this emoji, else remove it.
     pub fn toggle_reaction(&mut self, channel: Id, msg: Id, emoji: ReactionEmoji) {
+        let emoji = as_discord_spells(emoji);
         let Some(m) = self.store.message(channel, msg) else { return };
         let mine = m.reactions.iter().any(|r| r.me && r.emoji.same(&emoji));
         if !mine {
@@ -4498,4 +4499,16 @@ impl eframe::App for RustCord {
         }
         self.perf.frame_done(ctx);
     }
+}
+
+/// A Unicode reaction as Discord spells it: the picker's thumbs up (with
+/// U+FE0F) is an Unknown Emoji to its reactions endpoint (#278).
+pub(crate) fn as_discord_spells(mut emoji: ReactionEmoji) -> ReactionEmoji {
+    if emoji.id.is_none() {
+        if let Some(name) = emoji.name.as_mut() {
+            let q = crate::emoji::qualified(name).into_owned();
+            *name = q;
+        }
+    }
+    emoji
 }

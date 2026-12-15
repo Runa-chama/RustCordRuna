@@ -1043,6 +1043,7 @@ impl RustCord {
 
     /// Add your reaction (never removes; the picker and menu always add).
     pub fn add_reaction(&mut self, channel: Id, msg: Id, emoji: ReactionEmoji) {
+        let emoji = crate::app::as_discord_spells(emoji);
         let already = self
             .store
             .message(channel, msg)
