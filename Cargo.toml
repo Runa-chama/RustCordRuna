@@ -7,7 +7,7 @@ members = ["crates/discord", "crates/rencord", "crates/voice", "apps/rustcord", 
 default-members = ["crates/discord", "crates/rencord", "crates/voice", "apps/rustcord"]
 
 [workspace.package]
-version = "0.4.84"
+version = "0.4.85"
 edition = "2021"
 license = "PolyForm-Noncommercial-1.0.0"
 # The oldest Rust that builds RustCord (Arc::new_zeroed_slice, in net_images.rs).
@@ -27,6 +27,10 @@ strip = true
 [patch.crates-io]
 davey = { path = "crates/voice/vendor/davey" }
 hpke-rs = { path = "crates/voice/vendor/hpke-rs" }
+# eframe 0.29.1 that creates a transparent child viewport's window directly on Windows:
+# glutin_winit::finalize_window drops the transparency flag there (see
+# initialize_window in crates/vendor/eframe/src/native/glow_integration.rs).
+eframe = { path = "crates/vendor/eframe" }
 # egui_glow 0.29.1 with text shaded like Chrome's (see crates/vendor/egui_glow/src/painter.rs).
 egui_glow = { path = "crates/vendor/egui_glow" }
 # egui-winit 0.29.1 that keeps text typed with AltGr as Ctrl + Alt on Windows,
