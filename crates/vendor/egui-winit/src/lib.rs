@@ -756,6 +756,13 @@ impl State {
         // are mapped to the physical keys that normally contain C, X, V, etc.
         // See also: https://github.com/emilk/egui/issues/3653
         if let Some(active_key) = logical_key.or(physical_key) {
+            // RustCord: while the IME is converting (a composition is open), Tab
+            // chooses a candidate in the IME, not the next widget. Keep it from
+            // egui's focus navigation, which otherwise moved focus from a message
+            // being edited to the Cancel link beside it.
+            if active_key == egui::Key::Tab && self.has_sent_ime_enabled {
+                return;
+            }
             if pressed {
                 if is_cut_command(self.egui_input.modifiers, active_key) {
                     self.egui_input.events.push(egui::Event::Cut);
