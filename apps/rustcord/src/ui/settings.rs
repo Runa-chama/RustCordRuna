@@ -3485,7 +3485,7 @@ impl RustCord {
         ui.add_space(6.0);
         ui.label(
             RichText::new(crate::i18n::trf(
-                "Sound quieter than {db} dB is not sent and doesn't show you as speaking. Raise it if your microphone picks up your headphones or room noise.",
+                "Sound quieter than {db} dB is not sent and doesn't show you as speaking. Steady background noise such as a fan or hiss is held back automatically; raise this if your microphone picks up your headphones or room noise.",
                 &[("db", &format!("{:.0}", self.voice_ui.prefs.input_sensitivity))],
             ))
             .size(13.0)

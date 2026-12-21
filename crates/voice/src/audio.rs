@@ -407,6 +407,7 @@ fn worker(
         }
         if gate.flush.swap(false, Ordering::AcqRel) {
             active.send_gate = crate::activity::InputGate::default();
+            active.noise_floor = crate::activity::NoiseFloor::default();
             // What played meanwhile goes too, so the echo canceller's two streams stay in step.
             for _ in 0..QUEUE {
                 let _ = active.input.pop();
@@ -424,12 +425,38 @@ fn worker(
         // the microphone is muted or missing it is dropped, as are its frames, so both
         // streams pick up in step.
         let capturing = active.input_stream.is_some() && gate.capture();
-        for _ in 0..QUEUE {
-            let Ok(played) = active.played.pop() else {
-                break;
-            };
-            if capturing {
-                processing.played(&played);
+        // On Windows the speakers' own loopback (every app, after the driver's effects) is
+        // the reference when it runs; the call's own mix is the fallback everywhere else.
+        let mut loopback_dead = false;
+        if let Some(loopback) = &mut active.loopback {
+            if loopback.alive() {
+                while let Some(played) = loopback.pop() {
+                    if capturing {
+                        processing.played(&played);
+                    }
+                }
+                for _ in 0..QUEUE {
+                    if active.played.pop().is_err() {
+                        break;
+                    }
+                }
+            } else {
+                loopback_dead = true;
+            }
+        }
+        if loopback_dead {
+            // The loopback stopped (its device went away): back to the call's mix.
+            active.loopback = None;
+            processing.reset_echo();
+        }
+        if active.loopback.is_none() {
+            for _ in 0..QUEUE {
+                let Ok(played) = active.played.pop() else {
+                    break;
+                };
+                if capturing {
+                    processing.played(&played);
+                }
             }
         }
         let speaker = crate::settings::output_gain();
@@ -457,14 +484,17 @@ fn worker(
                 CALL_INPUT_LEVEL.store(level.to_bits(), Ordering::Relaxed);
             }
             // (The mic test ignores Push to Talk: it shows what your microphone picks up.)
+            // The steady background (a fan, hiss) also sets a floor under the sensitivity,
+            // so it is not sent as constant noise even when the slider is very low.
+            let background = active.noise_floor.update(level).ceil() as i16;
+            let raised_db = raised.round() as i16;
+            let voice = |db: i16| db.max(background).saturating_add(raised_db);
             let mode = if loopback {
-                crate::activity::GateMode::VoiceActivity(
-                    crate::settings::send_threshold_db().saturating_add(raised.round() as i16),
-                )
+                crate::activity::GateMode::VoiceActivity(voice(crate::settings::send_threshold_db()))
             } else {
                 match crate::settings::call_gate_mode() {
                     crate::activity::GateMode::VoiceActivity(db) => {
-                        crate::activity::GateMode::VoiceActivity(db.saturating_add(raised.round() as i16))
+                        crate::activity::GateMode::VoiceActivity(voice(db))
                     }
                     ptt @ crate::activity::GateMode::PushToTalk { .. } => ptt,
                 }
@@ -503,6 +533,10 @@ struct Streams {
     // Reuse the host that owns these streams for polling and microphone retries.
     host: cpal::Host,
     send_gate: crate::activity::InputGate,
+    /// Steady background level over the last couple of seconds, for the send gate.
+    noise_floor: crate::activity::NoiseFloor,
+    /// What the speakers actually play (Windows), the echo canceller's reference.
+    loopback: Option<crate::echo_loopback::Loopback>,
     input_callbacks: u64,
     input_activity: Instant,
     input_stream: Option<cpal::Stream>,
@@ -569,9 +603,12 @@ impl Streams {
             .stream
             .play()
             .map_err(|_| "Could not start speaker playback")?;
+        let loopback = crate::echo_loopback::Loopback::start(speakers.id.as_deref());
         Ok(Self {
             host,
             send_gate: crate::activity::InputGate::default(),
+            noise_floor: crate::activity::NoiseFloor::default(),
+            loopback,
             input_callbacks: gate.input_callbacks.load(Ordering::Acquire),
             input_activity: Instant::now(),
             input_stream,

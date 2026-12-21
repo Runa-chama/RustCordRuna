@@ -12,11 +12,11 @@ use crate::Frame;
 const TARGET_DB: f32 = -20.0;
 /// The most a quiet microphone is raised.
 const MAX_GAIN_DB: f32 = 30.0;
-/// Gain changes per 20 ms frame of speech: up 10 dB/s, down 30 dB/s; the first second
-/// of speech in a call converges at 50 dB/s.
+/// Gain changes per 20 ms frame of speech: up 25 dB/s, down 30 dB/s; the first second
+/// of speech in a call converges at 25 dB/s.
 const RISE_DB: f32 = 0.2;
 const FALL_DB: f32 = 0.6;
-const START_DB: f32 = 1.0;
+const START_DB: f32 = 0.5;
 const START_FRAMES: u32 = 50;
 /// A frame counts as speech this far above the background, and never below this level.
 const SPEECH_ABOVE_FLOOR_DB: f32 = 10.0;
@@ -26,6 +26,12 @@ const FLOOR_RISE_DB: f32 = 0.1;
 /// The floor estimate never drops below this, so the send gate's threshold (sensitivity
 /// plus the AGC rise) stays stable even in long quiet stretches.
 const MIN_FLOOR_DB: f32 = -60.0;
+/// Levels that stay within this range for `STATIONARY_FRAMES` (0.8 s) are steady
+/// background (a fan, hiss, a fridge), not speech.
+const STATIONARY_FRAMES: usize = 40;
+const STATIONARY_RANGE_DB: f32 = 2.0;
+/// How fast gain raised on steady background is given back (12.5 dB/s).
+const RELEASE_DB: f32 = 0.25;
 /// Limiter ceiling: -1 dBFS.
 const PEAK: f32 = 0.891;
 
@@ -36,6 +42,10 @@ pub(crate) struct Agc {
     speech_db: Option<f32>,
     floor_db: f32,
     speech_frames: u32,
+    /// The last `STATIONARY_FRAMES` frame levels, to tell steady background from speech.
+    recent: [f32; STATIONARY_FRAMES],
+    recent_index: usize,
+    recent_len: usize,
 }
 
 impl Default for Agc {
@@ -46,6 +56,9 @@ impl Default for Agc {
             speech_db: None,
             floor_db: -60.0,
             speech_frames: 0,
+            recent: [0.0; STATIONARY_FRAMES],
+            recent_index: 0,
+            recent_len: 0,
         }
     }
 }
@@ -54,16 +67,37 @@ impl Agc {
     /// Raises `frame` in place; returns the gain it ended on, in dB.
     pub fn apply(&mut self, frame: &mut Frame) -> f32 {
         let level = crate::activity::level_db(frame);
-        // The floor tracks the quietest recent level but never drops below MIN_FLOOR_DB,
-        // so the send gate's threshold stays stable in long quiet stretches.
-        self.floor_db = level.min(self.floor_db + FLOOR_RISE_DB).max(MIN_FLOOR_DB);
-        if level > QUIETEST_SPEECH_DB && level > self.floor_db + SPEECH_ABOVE_FLOOR_DB {
-            let speech = self.speech_db.map_or(level, |speech| speech + (level - speech) * 0.05);
-            self.speech_db = Some(speech);
-            let step = if self.speech_frames < START_FRAMES { START_DB } else { RISE_DB };
-            self.speech_frames = self.speech_frames.saturating_add(1);
-            let wanted = (TARGET_DB - speech).clamp(0.0, MAX_GAIN_DB);
-            self.gain_db += (wanted - self.gain_db).clamp(-FALL_DB.max(step), step);
+        self.recent[self.recent_index] = level;
+        self.recent_index = (self.recent_index + 1) % STATIONARY_FRAMES;
+        self.recent_len = (self.recent_len + 1).min(STATIONARY_FRAMES);
+        let steady = self.recent_len == STATIONARY_FRAMES && {
+            let (mut low, mut high) = (f32::MAX, f32::MIN);
+            for &value in &self.recent {
+                low = low.min(value);
+                high = high.max(value);
+            }
+            high - low < STATIONARY_RANGE_DB
+        };
+        if steady && level > MIN_FLOOR_DB {
+            // Steady background louder than a quiet room (a fan spinning up, hiss) is not
+            // speech: track it as the floor and give back any gain it was mistaken into
+            // raising, so the fan is not pumped up in the pauses and under your voice.
+            self.floor_db = level;
+            self.speech_db = None;
+            self.speech_frames = 0;
+            self.gain_db = (self.gain_db - RELEASE_DB).max(0.0);
+        } else {
+            // The floor tracks the quietest recent level but never drops below MIN_FLOOR_DB,
+            // so the send gate's threshold stays stable in long quiet stretches.
+            self.floor_db = level.min(self.floor_db + FLOOR_RISE_DB).max(MIN_FLOOR_DB);
+            if level > QUIETEST_SPEECH_DB && level > self.floor_db + SPEECH_ABOVE_FLOOR_DB {
+                let speech = self.speech_db.map_or(level, |speech| speech + (level - speech) * 0.05);
+                self.speech_db = Some(speech);
+                let step = if self.speech_frames < START_FRAMES { START_DB } else { RISE_DB };
+                self.speech_frames = self.speech_frames.saturating_add(1);
+                let wanted = (TARGET_DB - speech).clamp(0.0, MAX_GAIN_DB);
+                self.gain_db += (wanted - self.gain_db).clamp(-FALL_DB.max(step), step);
+            }
         }
         let peak = frame
             .iter()
@@ -109,6 +143,28 @@ mod tests {
         agc.apply(&mut frame);
         let level = crate::activity::level_db(&frame);
         assert!((level - TARGET_DB).abs() < 1.5, "speech near the target: {level}");
+    }
+
+    #[test]
+    fn steady_background_is_not_amplified() {
+        let mut agc = Agc::default();
+        let mut gain = 0.0;
+        // A fan running at -45 dBFS: steady, so it is background, not speech.
+        for n in 0..300 {
+            gain = agc.apply(&mut tone(-45.0, n * 960));
+        }
+        assert!(gain < 0.1, "a steady fan should not raise the gain: {gain}");
+        // A voice over that background is still raised toward the target.
+        for n in 0..100 {
+            let level = if n % 5 == 0 { -45.0 } else { -30.0 };
+            gain = agc.apply(&mut tone(level, n * 960));
+        }
+        assert!(gain > 5.0, "speech over the fan is raised: {gain}");
+        // Background alone brings the gain back instead of holding it over the noise.
+        for n in 0..600 {
+            gain = agc.apply(&mut tone(-45.0, n * 960));
+        }
+        assert!(gain < 0.1, "the gain comes back down on background alone: {gain}");
     }
 
     #[test]

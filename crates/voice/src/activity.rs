@@ -22,6 +22,50 @@ pub(crate) fn level_db(frame: &[f32; 960]) -> f32 {
     (10.0 * (energy / 960.0).max(1e-10).log10()).clamp(-100.0, 0.0)
 }
 
+/// Steady background level (fans, hiss) for the send gate: the quietest frame of the last
+/// two seconds. Speech comes and goes, background stays, so a gate threshold that sits a
+/// margin above this holds the background back even when the sensitivity is very low.
+pub(crate) struct NoiseFloor {
+    levels: [f32; FLOOR_WINDOW],
+    index: usize,
+    filled: usize,
+    floor_db: f32,
+}
+/// 2 s of 20 ms frames.
+const FLOOR_WINDOW: usize = 100;
+/// How far above the steady background a frame must sit to be sent.
+const FLOOR_MARGIN_DB: f32 = 4.0;
+impl Default for NoiseFloor {
+    fn default() -> Self {
+        Self {
+            levels: [-100.0; FLOOR_WINDOW],
+            index: 0,
+            filled: 0,
+            floor_db: -100.0,
+        }
+    }
+}
+impl NoiseFloor {
+    /// Feeds one frame's level (dBFS); returns the level a frame must exceed to be sent:
+    /// the steady background plus a margin. Until the window has filled there is no floor
+    /// (`-100`).
+    pub fn update(&mut self, level_db: f32) -> f32 {
+        let level = if level_db.is_finite() { level_db.clamp(-100.0, 0.0) } else { -100.0 };
+        self.levels[self.index] = level;
+        self.index = (self.index + 1) % FLOOR_WINDOW;
+        self.filled = (self.filled + 1).min(FLOOR_WINDOW);
+        if self.filled < FLOOR_WINDOW {
+            return -100.0;
+        }
+        let mut low = f32::MAX;
+        for &value in &self.levels {
+            low = low.min(value);
+        }
+        self.floor_db = low;
+        self.floor_db + FLOOR_MARGIN_DB
+    }
+}
+
 /// Manual sensitivity with 3 dB hysteresis, 200 ms release and a 5 ms click-free ramp.
 ///
 /// The gate decides per 20 ms frame, so the soft start of a word ("h", "f", "s") usually
@@ -193,6 +237,27 @@ mod tests {
         let mut loud2 = [1.0; 960];
         assert!(!gate.apply_mode(&mut loud2, Some(GateMode::PushToTalk { held: false })));
         assert_eq!(loud2, [0.0; 960]);
+    }
+
+    #[test]
+    fn steady_background_sets_a_floor_under_the_gate() {
+        let mut floor = NoiseFloor::default();
+        // A quiet room: nothing is held back above a low sensitivity once the window fills.
+        let mut threshold = -100.0;
+        for _ in 0..FLOOR_WINDOW {
+            threshold = floor.update(-75.0);
+        }
+        assert!((threshold - -71.0).abs() < 0.01, "{threshold}");
+        // A fan switches on at -48 dB: once the old quiet frames age out, the threshold
+        // sits 4 dB above it, above a -70 dB sensitivity.
+        for _ in 0..(FLOOR_WINDOW * 2) {
+            threshold = floor.update(-48.0);
+        }
+        assert!((threshold - -44.0).abs() < 0.01, "{threshold}");
+        // Speech over the fan still clears the floor.
+        assert!(floor.update(-30.0) < -29.0);
+        // A frame of silence brings the floor back down at once.
+        assert_eq!(floor.update(-100.0), -96.0);
     }
 
     #[test]

@@ -58,7 +58,14 @@ struct OverlayPerson {
 
 /// The speaking overlay's own window and who it last showed, handed over
 /// by the main window each pass (its callback runs with only the context).
-static SPEAKING_OVERLAY: Mutex<Option<(bool, Vec<OverlayPerson>, f32)>> = Mutex::new(None);
+/// `(shown, people, alpha, call generation)`.
+static SPEAKING_OVERLAY: Mutex<Option<(bool, Vec<OverlayPerson>, f32, u64)>> = Mutex::new(None);
+/// The call generation (`VoiceSession::gen`) whose speaking overlay was hidden from its
+/// right-click menu. A new call has a new generation, so the overlay shows again on the
+/// next join.
+static OVERLAY_HIDDEN_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// The overlay's right-click "hide" button is showing.
+static OVERLAY_MENU_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 const SPEAKING_OVERLAY_ID: &str = "rustcord-speaking-overlay";
 /// The speaking overlay's window: a fixed width, one row's height, the
 /// panel's inner margin, and how tall the list gets before it scrolls.
@@ -1269,12 +1276,15 @@ impl RustCord {
     /// (drawn inside the game) it is just a window, so a fullscreen game
     /// may still cover it.
     pub fn speaking_overlay(&self, ctx: &egui::Context) {
-        let people = self.voice_ui.prefs.show_speaking_overlay.then(|| self.overlay_people()).unwrap_or_default();
+        let gen = self.voice.as_ref().filter(|v| v.connected).map(|v| v.gen).unwrap_or(0);
+        let hidden = gen != 0 && OVERLAY_HIDDEN_GEN.load(std::sync::atomic::Ordering::Relaxed) == gen;
+        let people = if self.voice_ui.prefs.show_speaking_overlay && !hidden { self.overlay_people() } else { Vec::new() };
         let show = !people.is_empty();
         if let Ok(mut slot) = SPEAKING_OVERLAY.lock() {
-            *slot = Some((show, people, self.voice_ui.prefs.speaking_overlay_alpha));
+            *slot = Some((show, people, self.voice_ui.prefs.speaking_overlay_alpha, gen));
         }
         if !show {
+            OVERLAY_MENU_OPEN.store(false, std::sync::atomic::Ordering::Relaxed);
             return;
         }
         let id = egui::ViewportId::from_hash_of(SPEAKING_OVERLAY_ID);
@@ -1286,6 +1296,7 @@ impl RustCord {
                 .with_resizable(false)
                 .with_decorations(false)
                 .with_transparent(true)
+                .with_taskbar(false)
                 .with_window_level(egui::viewport::WindowLevel::AlwaysOnTop),
             |ctx, class| {
                 if matches!(class, egui::ViewportClass::Embedded) {
@@ -1525,30 +1536,10 @@ impl RustCord {
 /// and the window is sized once per change (not every frame, which would
 /// fight the compositor).
 fn speaking_overlay_body(ctx: &egui::Context, ui: &mut Ui) {
-    let (people, alpha_pct) = SPEAKING_OVERLAY.lock().ok().and_then(|slot| slot.as_ref().filter(|(show, _, _)| *show).map(|(_, people, alpha)| (people.clone(), *alpha))).unwrap_or((Vec::new(), 78.0));
+    let (people, alpha_pct, gen) = SPEAKING_OVERLAY.lock().ok().and_then(|slot| slot.as_ref().filter(|(show, _, _, _)| *show).map(|(_, people, alpha, gen)| (people.clone(), *alpha, *gen))).unwrap_or((Vec::new(), 78.0, 0));
     let t = crate::ui::select::theme(ctx);
     // Nothing of the main window's theme belongs here; and the panel's own
     // background is the only thing painted (the rest stays transparent).
-    let aspect = crate::golive::PIP_ASPECT.lock().ok().map(|g| *g).unwrap_or(16.0 / 9.0).clamp(0.5, 3.0);
-    // Keep the window on the stream's aspect ratio: when the user resizes,
-    // the axis that moved more decides the other one, so dragging any edge
-    // or corner stays smooth instead of fighting the compositor.
-    let (cur_w, cur_h) = ctx.input(|i| i.viewport().inner_rect.map(|r| (r.width(), r.height())).unwrap_or((crate::golive::PIP_WIDTH, crate::golive::PIP_WIDTH / aspect)));
-    let last = ctx.data(|d| d.get_temp::<[f32; 2]>(egui::Id::new("pip_last_size"))).unwrap_or([cur_w, cur_h]);
-    let (dw, dh) = ((cur_w - last[0]).abs(), (cur_h - last[1]).abs());
-    let (mut nw, mut nh) = if dw >= dh { (cur_w, cur_w / aspect) } else { (cur_h * aspect, cur_h) };
-    if nw < 240.0 {
-        nw = 240.0;
-        nh = (nw / aspect).max(135.0);
-    }
-    if nh < 135.0 {
-        nh = 135.0;
-        nw = (nh * aspect).max(240.0);
-    }
-    if (nw - cur_w).abs() > 1.0 || (nh - cur_h).abs() > 1.0 {
-        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(vec2(nw, nh)));
-    }
-    ctx.data_mut(|d| d.insert_temp(egui::Id::new("pip_last_size"), [nw, nh]));
     ctx.set_visuals(egui::Visuals::dark());
     ctx.style_mut(|s| s.visuals.panel_fill = Color32::TRANSPARENT);
     if people.is_empty() {
@@ -1557,7 +1548,12 @@ fn speaking_overlay_body(ctx: &egui::Context, ui: &mut Ui) {
     let inner_w = (OVERLAY_W - 2.0 * OVERLAY_PAD).max(1.0);
     let list_h = people.len() as f32 * OVERLAY_ROW;
     let visible_h = list_h.min(OVERLAY_LIST_H);
-    let size = vec2(OVERLAY_W, visible_h + 2.0 * OVERLAY_PAD);
+    // Right-click opens a small "hide until the next join" button under the panel.
+    let mut menu_open = OVERLAY_MENU_OPEN.load(std::sync::atomic::Ordering::Relaxed);
+    const MENU_GAP: f32 = 6.0;
+    const MENU_H: f32 = 32.0;
+    let panel_size = vec2(OVERLAY_W, visible_h + 2.0 * OVERLAY_PAD);
+    let size = vec2(OVERLAY_W, panel_size.y + if menu_open { MENU_GAP + MENU_H } else { 0.0 });
     // Only when it changes: an InnerSize every frame resizes the window
     // every frame, which is what used to make it grow.
     let size_id = egui::Id::new("speaking_overlay_size");
@@ -1566,13 +1562,17 @@ fn speaking_overlay_body(ctx: &egui::Context, ui: &mut Ui) {
         ctx.data_mut(|d| d.insert_temp(size_id, bits));
         ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
     }
-    let (outer, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
+    let (panel, resp) = ui.allocate_exact_size(panel_size, Sense::click_and_drag());
     // The panel: a real alpha, no drop shadow (a shadow would be painted
     // inside the window's own bounds and clipped, which showed as a dark
     // band around the edge).
-    ui.painter().rect(outer.shrink(0.5), 10.0, t.bg_floating.gamma_multiply((alpha_pct / 100.0).clamp(0.1, 1.0)), Stroke::new(1.0_f32, t.border_subtle));
+    ui.painter().rect(panel.shrink(0.5), 10.0, t.bg_floating.gamma_multiply((alpha_pct / 100.0).clamp(0.1, 1.0)), Stroke::new(1.0_f32, t.border_subtle));
+    if resp.secondary_clicked() {
+        menu_open = !menu_open;
+        OVERLAY_MENU_OPEN.store(menu_open, std::sync::atomic::Ordering::Relaxed);
+    }
     // The list, scrolled by the wheel when there are more people than fit.
-    let inner = Rect::from_min_size(outer.min + vec2(OVERLAY_PAD, OVERLAY_PAD), vec2(inner_w, visible_h));
+    let inner = Rect::from_min_size(panel.min + vec2(OVERLAY_PAD, OVERLAY_PAD), vec2(inner_w, visible_h));
     let list = egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min));
     let mut ui_inner = ui.new_child(list);
     egui::ScrollArea::vertical().id_salt("speaking_overlay_scroll").max_height(visible_h).auto_shrink([false, false]).show(&mut ui_inner, |ui| {
@@ -1594,6 +1594,18 @@ fn speaking_overlay_body(ctx: &egui::Context, ui: &mut Ui) {
             p.text(pos2(text_left, center_y), Align2::LEFT_CENTER, name, font.clone(), t.text_normal);
         }
     });
+    if menu_open {
+        let button = Rect::from_min_size(panel.left_bottom() + vec2(0.0, MENU_GAP), vec2(OVERLAY_W, MENU_H));
+        let click = ui.interact(button, egui::Id::new("speaking_overlay_hide"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+        let fill = if click.hovered() { t.bg_hover } else { t.bg_floating };
+        ui.painter().rect(button, 8.0, fill, Stroke::new(1.0_f32, t.border_subtle));
+        ui.painter().text(button.center(), Align2::CENTER_CENTER, crate::i18n::tr("Hide Until I Rejoin"), crate::style::medium(13.0), t.text_normal);
+        if click.clicked() {
+            OVERLAY_HIDDEN_GEN.store(gen, std::sync::atomic::Ordering::Relaxed);
+            OVERLAY_MENU_OPEN.store(false, std::sync::atomic::Ordering::Relaxed);
+            ctx.request_repaint();
+        }
+    }
     // Dragging anywhere on the panel moves the window with the OS's own
     // smooth drag (no per-frame jumps).
     if resp.drag_started() {

@@ -41,6 +41,7 @@ mod ogg_opus;
 mod capture;
 mod crypto;
 mod echo;
+mod echo_loopback;
 mod health;
 mod jitter;
 mod mic;
