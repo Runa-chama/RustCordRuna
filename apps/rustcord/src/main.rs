@@ -110,6 +110,10 @@ fn main() -> eframe::Result<()> {
         .with_inner_size([1280.0, 800.0])
         .with_min_inner_size([940.0, 560.0])
         .with_visible(!start_hidden)
+        // The GL config is shared by every viewport: transparency has to be enabled on
+        // the main window for the speaking overlay and PiP children to have transparent
+        // corners. The main window paints its own opaque background every frame.
+        .with_transparent(true)
         .with_icon(app_icon());
     // Discord's desktop app draws its own title bar. On macOS it keeps the
     // window's traffic lights, over the left end of that bar. On Windows it
