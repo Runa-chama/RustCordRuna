@@ -795,8 +795,9 @@ impl RustCord {
         self.api_get_once("us:connections", "/users/@me/connections");
         let t = self.theme.clone();
         let screen = ctx.screen_rect();
-        // (A Connections or Keyboard Shortcuts dialog takes Escape and outside clicks itself.)
-        let dialog = super::connections::dialog_open(ctx) || self.shortcuts_open;
+        // (A Connections or Keyboard Shortcuts dialog takes Escape and outside clicks itself,
+        // and so does the "Briefly leave voice?" update confirmation over this window.)
+        let dialog = super::connections::dialog_open(ctx) || self.shortcuts_open || self.update_confirm;
         let mut close = !dialog && ctx.input(|i| i.key_pressed(Key::Escape));
         // Dimmed app behind.
         egui::Area::new(egui::Id::new("settings_bg")).order(Order::Foreground).fixed_pos(screen.min).show(ctx, |ui| {
@@ -815,7 +816,9 @@ impl RustCord {
             // their own, and raising the window every frame buried them.
             // RustCord's dropdowns keep themselves above the window.)
             let me = ui.layer_id();
-            if !ui.ctx().memory(|m| m.any_popup_open()) {
+            // (Not over "Briefly leave voice?": that dialog is drawn before this window
+            // and keeps itself on top, so raising this window would hide it.)
+            if !self.update_confirm && !ui.ctx().memory(|m| m.any_popup_open()) {
                 ui.ctx().move_to_top(me);
             } else {
                 // egui puts a popup on top only the first time it's ever

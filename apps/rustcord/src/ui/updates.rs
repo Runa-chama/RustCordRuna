@@ -78,6 +78,10 @@ impl RustCord {
             ui.painter().text(yes.center(), Align2::CENTER_CENTER, crate::i18n::tr(LEAVE_CONFIRM), medium(16.0), Color32::WHITE);
             confirm |= yr.clicked();
         });
+        // Settings raises its own window to the top every frame, and this dialog is drawn
+        // before it: lift the dim and the card again so they stay over that window.
+        ctx.move_to_top(egui::LayerId::new(egui::Order::Foreground, egui::Id::new(("update_confirm", "dim"))));
+        ctx.move_to_top(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("update_confirm")));
         if confirm || cancel {
             ctx.memory_mut(|m| m.surrender_focus(ok_id));
             self.update_confirm = false;
