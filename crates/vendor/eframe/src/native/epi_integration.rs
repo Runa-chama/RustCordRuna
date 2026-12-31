@@ -158,6 +158,13 @@ pub struct EpiIntegration {
     last_auto_save: Instant,
     pub beginning: Instant,
     is_first_frame: bool,
+    /// Show the window after the first frame is painted (eframe keeps it hidden
+    /// until then). Off when the root viewport asked to start hidden: RustCord's
+    /// `--background` start has already sent the window to the notification area
+    /// in the first frame, and showing it again here made Windows record the
+    /// minimized sliver as the window's restore bounds, so it came back from the
+    /// tray tiny and off screen.
+    show_on_first_frame: bool,
     pub egui_ctx: egui::Context,
     pending_full_output: egui::FullOutput,
 
@@ -224,6 +231,7 @@ impl EpiIntegration {
             app_icon_setter,
             beginning: Instant::now(),
             is_first_frame: true,
+            show_on_first_frame: native_options.viewport.visible != Some(false),
         }
     }
 
@@ -307,7 +315,7 @@ impl EpiIntegration {
 
     pub fn post_rendering(&mut self, window: &winit::window::Window) {
         crate::profile_function!();
-        if std::mem::take(&mut self.is_first_frame) {
+        if std::mem::take(&mut self.is_first_frame) && self.show_on_first_frame {
             // We keep hidden until we've painted something. See https://github.com/emilk/egui/pull/2279
             window.set_visible(true);
         }

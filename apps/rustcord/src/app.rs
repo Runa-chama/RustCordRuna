@@ -1068,7 +1068,8 @@ impl RustCord {
     pub fn hide_to_tray(&mut self, ctx: &egui::Context) {
         if cfg!(windows) {
             // Its bounds now: once it's a tool window they read differently.
-            self.window_place = crate::window_place::read(self.hwnd).or(self.window_place);
+            // (An unusable reading, such as the minimized sliver, keeps the last good one.)
+            self.window_place = crate::window_place::read(self.hwnd).filter(|p| p.usable()).or(self.window_place);
             crate::tray::to_tray(self.hwnd);
         } else {
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
@@ -1137,7 +1138,7 @@ impl RustCord {
     fn save_window_place(&mut self) {
         // In the tray, its bounds are the ones kept when it went there.
         if !self.window_hidden {
-            self.window_place = crate::window_place::read(self.hwnd).or(self.window_place);
+            self.window_place = crate::window_place::read(self.hwnd).filter(|p| p.usable()).or(self.window_place);
         }
         if let Some(place) = &self.window_place {
             crate::window_place::save(self.window_file.as_deref(), place);

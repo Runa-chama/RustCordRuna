@@ -42,7 +42,7 @@ impl Placement {
     /// `window.json` after tray round-trips) are not: such a window
     /// opens as a sliver nobody can use, so it is dropped and the
     /// window opens at its made size instead.
-    fn usable(&self) -> bool {
+    pub fn usable(&self) -> bool {
         self.width >= 640 && self.height >= 400 && self.x > -30000 && self.y > -30000
     }
 }
